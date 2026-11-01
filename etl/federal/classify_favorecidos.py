@@ -26,6 +26,11 @@ por nome, restrito a prefixos que nao admitem duvida. O que sobra e rotulado
 como empresa ou entidade privada, que e o que de fato e: fundacoes de apoio e
 fornecedores sao pessoas juridicas de direito privado, ainda que executem
 politica publica.
+
+Consorcio publico (Lei 11.107/2005) e ente publico, mas atende varios
+municipios: fica em categoria propria, sem tornar a sede a cidade beneficiada.
+A natureza decide, nao o nome: "CONSORCIO NIPPON - PLENA" e consorcio privado
+de empresas.
 """
 
 import argparse
@@ -63,6 +68,7 @@ CLASSIFICAR_SQL = text("""
         WHEN natureza_favorecido ILIKE '%estadual%'
           OR natureza_favorecido ILIKE 'estado%'
           OR nome_favorecido ~* '^(secretaria de estado|estado da para[ií]ba)' THEN 'estado'
+        WHEN natureza_favorecido ILIKE 'cons_rcio p_blico%' THEN 'consorcio'
         WHEN nome_favorecido ~* '^(universidade|instituto) federal' THEN 'federal'
         WHEN codigo_favorecido LIKE '%*%' THEN 'pessoa_fisica'
         WHEN codigo_favorecido IS NOT NULL THEN 'privado'
@@ -75,7 +81,7 @@ COBERTURA_SQL = text("""
         COUNT(*) FILTER (WHERE codigo_favorecido IS NOT NULL) AS com_favorecido,
         COUNT(*) FILTER (WHERE natureza_favorecido IS NOT NULL) AS por_natureza,
         COUNT(*) FILTER (WHERE natureza_favorecido IS NULL
-                           AND destino_recurso IN ('municipio', 'estado', 'federal')) AS por_nome
+                           AND destino_recurso IN ('municipio', 'estado', 'consorcio', 'federal')) AS por_nome
     FROM documento_despesa
     WHERE estagio = 'Empenho'
 """)

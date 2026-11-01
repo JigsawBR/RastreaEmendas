@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { pbLocalidadeFilter } from "../../amendments/infrastructure/amendment-filters.js";
+import { paidToDate, summarizePayments } from "../../amendments/domain/payments.js";
 import { listFundingDestinations } from "../../execution/application/list-funding-destinations.js";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 
@@ -34,7 +35,7 @@ analyticsRouter.get("/", async (req, res) => {
   const emendas = new Set<string>();
   const parlamentares = new Set<string>();
   const municipios = new Set<string>();
-  let empenhado = 0, liquidado = 0, pago = 0, restoInscrito = 0;
+  let empenhado = 0, liquidado = 0;
   const porFuncao = new Map<string, { empenhado: number; pago: number }>();
 
   for (const a of alocacoes) {
@@ -43,14 +44,13 @@ analyticsRouter.get("/", async (req, res) => {
     if (a.localidade_gasto) municipios.add(a.localidade_gasto);
     empenhado += Number(a.valor_empenhado ?? 0);
     liquidado += Number(a.valor_liquidado ?? 0);
-    pago += Number(a.valor_pago ?? 0);
-    restoInscrito += Number(a.valor_resto_inscrito ?? 0);
     const funcao = a.funcao?.trim() || "Não informada";
     const grupo = porFuncao.get(funcao) ?? { empenhado: 0, pago: 0 };
     grupo.empenhado += Number(a.valor_empenhado ?? 0);
-    grupo.pago += Number(a.valor_pago ?? 0);
+    grupo.pago += paidToDate(a);
     porFuncao.set(funcao, grupo);
   }
+  const pagamentos = summarizePayments(alocacoes);
 
   res.json({
     ano: ano ?? null,
@@ -58,10 +58,10 @@ analyticsRouter.get("/", async (req, res) => {
     totalParlamentares: parlamentares.size,
     totalLocalidades: municipios.size,
     valorEmpenhado: empenhado,
+    // liquidado comes only for the amendment's own year; paid includes later years
     valorLiquidado: liquidado,
-    valorPago: pago,
-    valorRestoInscrito: restoInscrito,
-    taxaExecucao: empenhado > 0 ? pago / empenhado : 0,
+    ...pagamentos,
+    taxaExecucao: empenhado > 0 ? pagamentos.valorPago / empenhado : 0,
     porFuncao: [...porFuncao]
       .map(([funcao, valores]) => ({ funcao, ...valores }))
       .sort((a, b) => b.empenhado - a.empenhado),

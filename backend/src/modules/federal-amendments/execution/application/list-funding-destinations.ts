@@ -15,6 +15,12 @@ const DESTINOS = {
     rotulo: "Execução pelo Estado",
     descricao: "Empenhos destinados ao governo estadual para execução da despesa.",
   },
+  consorcio: {
+    rotulo: "Consórcio público",
+    descricao:
+      "Empenhos destinados a um consórcio de municípios. É ente público, mas atende várias cidades; "
+      + "o endereço é a sede do consórcio.",
+  },
   federal: {
     rotulo: "Órgão federal",
     descricao: "Empenhos destinados a uma universidade ou instituto federal.",

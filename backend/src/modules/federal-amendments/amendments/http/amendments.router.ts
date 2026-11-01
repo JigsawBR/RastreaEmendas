@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 import { parseAmendmentOrder } from "../../../../shared/ordering/amendment-order.js";
 import { listAmendments } from "../application/list-amendments.js";
+import { paidToDate, summarizePayments } from "../domain/payments.js";
 import { findMunicipalityCode } from "../../../../shared/territory/municipalities.js";
 
 export const amendmentsRouter = Router();
@@ -34,13 +35,9 @@ amendmentsRouter.get("/:codigo", async (req, res) => {
 
   let empenhado = 0;
   let liquidado = 0;
-  let pago = 0;
-  let restoInscrito = 0;
   for (const alocacao of emenda.emenda_alocacao) {
     empenhado += Number(alocacao.valor_empenhado ?? 0);
     liquidado += Number(alocacao.valor_liquidado ?? 0);
-    pago += Number(alocacao.valor_pago ?? 0);
-    restoInscrito += Number(alocacao.valor_resto_inscrito ?? 0);
   }
 
   res.json({
@@ -52,8 +49,7 @@ amendmentsRouter.get("/:codigo", async (req, res) => {
     autor: emenda.autor,
     valorEmpenhado: empenhado,
     valorLiquidado: liquidado,
-    valorPago: pago,
-    valorRestoInscrito: restoInscrito,
+    ...summarizePayments(emenda.emenda_alocacao),
     alocacoes: emenda.emenda_alocacao.map((alocacao) => ({
       localidadeGasto: alocacao.localidade_gasto,
       // Only "CITY - PB" is a municipality; "PARAÍBA (UF)" and "MÚLTIPLO" are not.
@@ -64,8 +60,7 @@ amendmentsRouter.get("/:codigo", async (req, res) => {
       subfuncao: alocacao.subfuncao,
       valorEmpenhado: Number(alocacao.valor_empenhado ?? 0),
       valorLiquidado: Number(alocacao.valor_liquidado ?? 0),
-      valorPago: Number(alocacao.valor_pago ?? 0),
-      valorRestoInscrito: Number(alocacao.valor_resto_inscrito ?? 0),
+      valorPago: paidToDate(alocacao),
     })),
   });
 });

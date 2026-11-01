@@ -3,6 +3,7 @@ import { sortAmendments } from "../../../../shared/ordering/amendment-order.js";
 import type { AmendmentOrder } from "../../../../shared/ordering/amendment-order.js";
 import { calculateTraceability } from "../../traceability/domain/calculate-traceability.js";
 import { findAmendments } from "./find-amendments.js";
+import { paidToDate } from "../domain/payments.js";
 import type { AmendmentFilters } from "./amendment-query.js";
 
 // RF-08 for many amendments at once. Distinct (stage, executor) pairs and
@@ -45,7 +46,7 @@ export async function listAmendments(
     for (const alocacao of emenda.emenda_alocacao) {
       empenhado += Number(alocacao.valor_empenhado ?? 0);
       liquidado += Number(alocacao.valor_liquidado ?? 0);
-      pago += Number(alocacao.valor_pago ?? 0);
+      pago += paidToDate(alocacao);
       if (alocacao.localidade_gasto) localidades.add(alocacao.localidade_gasto);
       if (alocacao.funcao) funcoes.add(alocacao.funcao);
     }

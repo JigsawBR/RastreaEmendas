@@ -111,6 +111,14 @@ Não existe agendamento automático dessas rotinas.
   eles. A diferença não é tratada como saldo disponível ou dívida comprovada;
   pagamentos podem incluir restos a pagar. Com empenhado zero, a razão não é
   calculada.
+- Nas emendas federais, o pago é o **pago até hoje**: o que a CGU registra no
+  ano da emenda mais os restos a pagar quitados nos anos seguintes. O saldo
+  "ainda a pagar" é empenhado menos pago e restos cancelados; o campo de restos
+  inscritos da CGU não é usado, porque acumula as reinscrições anuais. O
+  liquidado continua sendo só o do ano da emenda.
+- O recorte é pelo exercício da emenda (2023 a 2026). Restos a pagar de emendas
+  anteriores, ainda pagos nesse período, ficam fora; o tamanho dessa lacuna está
+  em [docs/emendas-multiplo-nacionais.md](docs/emendas-multiplo-nacionais.md).
 
 As telas de visão geral e consulta permitem escolher a origem federal (CGU)
 ou estadual (CODATA). A origem estadual consulta a listagem e execução carregadas

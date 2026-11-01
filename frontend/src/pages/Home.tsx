@@ -16,7 +16,7 @@ import { BarList, ShareBar } from "../shared/components/Charts";
 import type { ShareSegment } from "../shared/components/Charts";
 import DestinoDoDinheiro from "../features/federal-amendments/components/FundingDestinations";
 import { api } from "../features/federal-amendments/api";
-import type { FunctionTotal } from "../features/federal-amendments/api";
+import type { FunctionTotal, Resumo } from "../features/federal-amendments/api";
 import MiniMap from "../features/territory/MiniMap";
 import ExecutionComparison from "../shared/components/ExecutionComparison";
 import { YEARS, isOngoing, readYear } from "../shared/lib/years";
@@ -100,6 +100,7 @@ export default function Home() {
   });
   const data = query.data;
   const stateSummary = data && isStateSummary(data) ? data : undefined;
+  const federalSummary = data && !isStateSummary(data) ? (data as Resumo) : undefined;
   const prior: AmendmentSummary | undefined = previous.data;
   const delta = (current: number | null, before: number | null | undefined) => {
     const value = previousYear ? change(current, before) : null;
@@ -145,11 +146,15 @@ export default function Home() {
             <Metric icon="liquidated" label="Liquidado"
               value={data.valorLiquidado === null ? "Não informado" : formatBRLCompact(data.valorLiquidado)}
               delta={delta(data.valorLiquidado, prior?.valorLiquidado)}
-              context={partial("liquidado") ? "Despesas verificadas · soma parcial" : "Despesas verificadas"} />
-            <Metric icon="paid" label="Pago"
+              context={partial("liquidado") ? "Despesas verificadas · soma parcial"
+                : federalSummary ? "Despesas verificadas no ano da emenda" : "Despesas verificadas"} />
+            <Metric icon="paid" label={federalSummary ? "Pago até hoje" : "Pago"}
               value={data.valorPago === null ? "Não informado" : formatBRLCompact(data.valorPago)}
               delta={delta(data.valorPago, prior?.valorPago)}
-              context={partial("pago") ? "Pagamentos registrados · soma parcial" : "Pagamentos registrados"} />
+              context={partial("pago") ? "Pagamentos registrados · soma parcial"
+                : federalSummary && federalSummary.valorRestoPago > 0
+                  ? `${formatBRLCompact(federalSummary.valorPagoExercicio)} no ano da emenda + ${formatBRLCompact(federalSummary.valorRestoPago)} em anos seguintes`
+                  : "Pagamentos registrados"} />
             <Metric icon="amendments" label="Emendas no recorte"
               value={formatInt(data.totalEmendas)}
               delta={delta(data.totalEmendas, prior?.totalEmendas)}
@@ -164,6 +169,7 @@ export default function Home() {
               paid={data.valorPago}
               partial={stateSummary ? { committed: partial("empenhado"), liquidated: partial("liquidado"), paid: partial("pago") } : undefined}
               incompleteCoverage={!!stateSummary?.emendasSemExecucao}
+              outstanding={federalSummary && { value: federalSummary.valorAPagar, cancelled: federalSummary.valorCancelado, year }}
             />
             <section className="panel">
               <h2>Para onde foi o dinheiro</h2>
@@ -196,12 +202,12 @@ export default function Home() {
           </div>
         </>
       )}
-      {source === "federal" && national.data && national.data.totalEmendas > 0 && (
+      {source === "federal" && national.data && national.data.emendasComEntes > 0 && (
         <section className="panel national-callout">
           <div>
             <h2>Além do recorte: emendas nacionais</h2>
             <p className="muted small">
-              {formatInt(national.data.totalEmendas)} emendas aplicadas em vários estados repassaram{" "}
+              {formatInt(national.data.emendasComEntes)} emendas aplicadas em vários estados repassaram{" "}
               <strong>{formatBRLCompact(national.data.recebidoEntes)}</strong> a prefeituras e ao governo da
               Paraíba em {year}. Esse valor não está somado aos indicadores acima.
             </p>

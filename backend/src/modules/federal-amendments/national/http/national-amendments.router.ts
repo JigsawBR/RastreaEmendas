@@ -20,10 +20,12 @@ nationalAmendmentsRouter.get("/", async (req, res) => {
   }
   const items = amendments
     .map((amendment) => describeNationalAmendment(amendment, byAmendment.get(amendment.codigo_emenda) ?? []))
-    .sort((a, b) => b.recebidoEntes - a.recebidoEntes);
+    .sort((a, b) => b.recebidoEntes - a.recebidoEntes || b.recebidoPrivados - a.recebidoPrivados);
   res.json({
     ano: ano ?? null,
     totalEmendas: items.length,
+    // the rest reached only private entities seated in Paraíba
+    emendasComEntes: items.filter((item) => item.recebidoEntes > 0).length,
     recebidoEntes: items.reduce((sum, item) => sum + item.recebidoEntes, 0),
     recebidoPrivados: items.reduce((sum, item) => sum + item.recebidoPrivados, 0),
     items,

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { paidToDate } from "../../amendments/domain/payments.js";
 import { pbLocalidadeFilter } from "../../amendments/infrastructure/amendment-filters.js";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 
@@ -38,7 +39,7 @@ parliamentariansRouter.get("/", async (req, res) => {
     acc.quantidadeEmendas.add(a.codigo_emenda);
     acc.valorEmpenhado += Number(a.valor_empenhado ?? 0);
     acc.valorLiquidado += Number(a.valor_liquidado ?? 0);
-    acc.valorPago += Number(a.valor_pago ?? 0);
+    acc.valorPago += paidToDate(a);
     map.set(key, acc);
   }
 

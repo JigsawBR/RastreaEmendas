@@ -16,7 +16,10 @@ const summary = {
   valorEmpenhado: 1000000,
   valorLiquidado: 750000,
   valorPago: 600000,
-  valorRestoInscrito: 0,
+  valorPagoExercicio: 450000,
+  valorRestoPago: 150000,
+  valorCancelado: 0,
+  valorAPagar: 400000,
   taxaExecucao: 0.6,
   porFuncao: ["Saúde", "Educação", "Cultura", "Esporte", "Turismo", "Urbanismo", "Defesa", "Ciência"]
     .map((funcao, i) => ({ funcao, empenhado: 800000 - i * 100000, pago: 100000 })),
@@ -34,6 +37,7 @@ const item = {
   valorPago: 600000,
   rastreabilidade: { atendidos: 4, total: 5 },
 };
+const payments = { valorPagoExercicio: 450000, valorRestoPago: 150000, valorCancelado: 0, valorAPagar: 400000 };
 async function render(module, url, populate) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -80,6 +84,9 @@ try {
   );
   assert.match(home, /Do compromisso ao pagamento/);
   assert.match(home, /60,0%/, "percentual no formato brasileiro");
+  assert.match(home, /Pago até hoje/, "o pago federal inclui restos a pagar");
+  assert.match(home, /em anos seguintes/);
+  assert.match(home, /Ainda a pagar: R\$\s400\.000,00/);
   assert.match(home, /Por função/);
   assert.match(home, /Demais funções \(2\)/, "a cauda de funções é agrupada");
   assert.ok(!home.includes("Defesa"), "só as seis maiores funções aparecem por nome");
@@ -154,8 +161,8 @@ try {
     (c) => {
       c.setQueryData(["emenda", "20240001"], {
         ...item,
+        ...payments,
         alocacoes: [],
-        valorRestoInscrito: 0,
       });
       c.setQueryData(["cadeia", "20240001"], {
         totalDocumentos: 1,
@@ -196,11 +203,15 @@ try {
   assert.ok(detail.includes("municipio=Jo%C3%A3o+Pessoa"));
   assert.match(detail, /Emenda 001 · Parlamentar de teste/, "título identifica o autor");
   assert.ok(!detail.includes("Por que os valores pagos diferem"), "sem valor nos documentos não há comparação");
+  assert.match(detail, /Pago até hoje/);
+  assert.match(detail, /Ainda a pagar/);
+  assert.match(detail, /R\$\s150\.000,00\)/, "restos pagos depois do ano da emenda");
+  assert.match(detail, /R\$\s400\.000,00 empenhados nesta emenda não foram pagos/);
   const gap = await render(
     "/src/features/federal-amendments/pages/AmendmentDetail.tsx",
     "/emendas/20240001",
     (c) => {
-      c.setQueryData(["emenda", "20240001"], { ...item, alocacoes: [], valorRestoInscrito: 0 });
+      c.setQueryData(["emenda", "20240001"], { ...item, ...payments, alocacoes: [] });
       c.setQueryData(["cadeia", "20240001"], {
         totalDocumentos: 1,
         estagios: ["Empenho", "Liquidação", "Pagamento"].map((estagio) => ({
@@ -214,7 +225,7 @@ try {
     },
   );
   assert.match(gap, /Por que os valores pagos diferem/);
-  assert.match(gap, /R\$\s600\.000,00 pagos/);
+  assert.match(gap, /R\$\s600\.000,00 pagos até hoje/);
   assert.match(gap, /somam R\$\s900\.000,00/);
   const sources = await render(
     "/src/pages/DataSources.tsx",
@@ -230,7 +241,14 @@ try {
     numeroEmenda: "0002", localidades: "MÚLTIPLO", funcoes: "Saúde", valorEmpenhadoTotal: 1456477433,
     valorPagoTotal: 1000, recebidoEntes: 116950387, recebidoPrivados: 0, municipios: 223,
   };
-  const nationalList = { ano: 2024, totalEmendas: 1, recebidoEntes: 116950387, recebidoPrivados: 0, items: [nationalItem] };
+  const privateOnlyItem = {
+    ...nationalItem, codigoEmenda: "202327150013", tipoEmenda: "Emenda Individual - Transferências com Finalidade Definida",
+    nomeAutor: "AUTOR", localidades: "Nacional", funcoes: "Cultura", recebidoEntes: 0, recebidoPrivados: 3000000, municipios: 0,
+  };
+  const nationalList = {
+    ano: 2024, totalEmendas: 2, emendasComEntes: 1, recebidoEntes: 116950387, recebidoPrivados: 3000000,
+    items: [nationalItem, privateOnlyItem],
+  };
   const national = await render(
     "/src/features/federal-amendments/pages/NationalAmendments.tsx",
     "/emendas-nacionais?ano=2024",
@@ -240,12 +258,16 @@ try {
   assert.match(national, /R\$\s116\.950\.387,00/, "valor recebido na PB");
   assert.match(national, /Empenhado em todas as UFs/, "o valor da emenda inteira é só contexto");
   assert.ok(national.indexOf("RECEBIDO NA PB") < national.indexOf("EMENDA INTEIRA"));
+  assert.match(national, /Nenhum ente público/, "emenda só com privados aparece, sem somar à PB");
+  assert.match(national, /R\$\s3\.000\.000,00 a entidades privadas com sede na PB/);
+  assert.match(national, /1 com ente público da PB · 1 só com entidades privadas/);
   const homeNational = await render("/src/pages/Home.tsx", "/?ano=2024", (c) => {
     c.setQueryData(["resumo", "federal", 2024], summary);
     c.setQueryData(["emendas-nacionais", 2024], nationalList);
   });
   assert.match(homeNational, /Além do recorte: emendas nacionais/);
   assert.match(homeNational, /não está somado aos indicadores acima/);
+  assert.match(homeNational, /1<!-- --> emendas aplicadas|1 emendas aplicadas/, "a Home conta só as que chegaram a entes públicos");
   assert.ok(homeNational.includes("/emendas-nacionais?ano=2024"));
   const multiple = await render(
     "/src/pages/EmendasList.tsx",

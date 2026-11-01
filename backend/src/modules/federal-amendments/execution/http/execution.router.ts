@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { paidToDate } from "../../amendments/domain/payments.js";
 import { getManagingUnitNames } from "../../organizations/application/get-managing-unit-names.js";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 import { listFundingDestinations } from "../application/list-funding-destinations.js";
@@ -74,7 +75,7 @@ executionRouter.get("/:codigo/distribuicao", async (req, res) => {
     const total = porFuncao.get(funcao) ?? { empenhado: 0, liquidado: 0, pago: 0 };
     total.empenhado += Number(alocacao.valor_empenhado ?? 0);
     total.liquidado += Number(alocacao.valor_liquidado ?? 0);
-    total.pago += Number(alocacao.valor_pago ?? 0);
+    total.pago += paidToDate(alocacao);
     porFuncao.set(funcao, total);
   }
 

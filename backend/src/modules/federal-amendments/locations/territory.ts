@@ -1,11 +1,12 @@
 import { pbMunicipalities } from "../../../shared/territory/municipality-catalog.js";
 import { municipalityKey } from "../../../shared/territory/municipalities.js";
+import { paidToDate } from "../amendments/domain/payments.js";
 
 export { municipalityKey };
 const names = new Map(pbMunicipalities.map(([code, name]) => [municipalityKey(name), code]));
 const officialNames = new Map(pbMunicipalities);
 const positive = (value: unknown) => Number(value ?? 0) > 0;
-type Allocation = { localidade_gasto: string; codigo_emenda: string; valor_empenhado: unknown; valor_pago: unknown };
+type Allocation = { localidade_gasto: string; codigo_emenda: string; valor_empenhado: unknown; valor_pago: unknown; valor_resto_pago?: unknown };
 type Plan = { nome_beneficiario: string | null; valor_custeio: unknown; valor_investimento: unknown };
 type Expense = { municipio: string | null; valor_empenhado: unknown; valor_pago: unknown };
 type StateListing = { ano: number; numero_emenda: string };
@@ -25,7 +26,7 @@ export function buildMunicipalityMap(allocations: Allocation[], plans: Plan[], e
     if (!row) { nonMunicipalAllocations++; continue; }
     row.federal.emendas.add(record.codigo_emenda);
     row.federal.empenhado += Number(record.valor_empenhado ?? 0);
-    row.federal.pago += Number(record.valor_pago ?? 0);
+    row.federal.pago += paidToDate(record);
   }
   for (const plan of plans) {
     const beneficiary = municipalityKey(plan.nome_beneficiario ?? "").replace(/^MUNICIPIO D[EOA] /, "");

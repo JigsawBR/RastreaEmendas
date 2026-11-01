@@ -2,15 +2,27 @@ import { API_BASE_URL, get } from "../../shared/api/http";
 import type { EmendaListItem } from "../../shared/types/amendment";
 export type { EmendaListItem } from "../../shared/types/amendment";
 
-export type Resumo = {
+/**
+ * Federal payments. `valorPago` is paid to date: what the CGU records as paid
+ * in the amendment's year plus "restos a pagar" paid in later years.
+ */
+export type Pagamentos = {
+  valorPago: number;
+  valorPagoExercicio: number;
+  valorRestoPago: number;
+  valorCancelado: number;
+  /** Empenhado minus paid to date and cancelled. */
+  valorAPagar: number;
+};
+
+export type Resumo = Pagamentos & {
   ano: number | null;
   totalEmendas: number;
   totalParlamentares: number;
   totalLocalidades: number;
   valorEmpenhado: number;
+  /** Only for the amendment's year: the CGU gives no liquidation of later "restos". */
   valorLiquidado: number;
-  valorPago: number;
-  valorRestoInscrito: number;
   taxaExecucao: number;
   porFuncao: FunctionTotal[];
 };
@@ -24,7 +36,7 @@ export type EmendasListResponse = {
   items: EmendaListItem[];
 };
 
-export type EmendaDetail = {
+export type EmendaDetail = Pagamentos & {
   codigoEmenda: string;
   ano: number;
   tipoEmenda: string | null;
@@ -33,8 +45,6 @@ export type EmendaDetail = {
   autor: string | null;
   valorEmpenhado: number;
   valorLiquidado: number;
-  valorPago: number;
-  valorRestoInscrito: number;
   alocacoes: {
     localidadeGasto: string;
     /** Set only when the locality is a Paraíba municipality ("CITY - PB"). */
@@ -43,8 +53,8 @@ export type EmendaDetail = {
     subfuncao: string;
     valorEmpenhado: number;
     valorLiquidado: number;
+    /** Paid to date, later "restos a pagar" included. */
     valorPago: number;
-    valorRestoInscrito: number;
   }[];
 };
 
@@ -156,13 +166,14 @@ export type EmendaNacional = {
 export type EmendasNacionaisResponse = {
   ano: number | null;
   totalEmendas: number;
+  emendasComEntes: number;
   recebidoEntes: number;
   recebidoPrivados: number;
   items: EmendaNacional[];
 };
 
 export type EmendaNacionalDetail = EmendaNacional & {
-  favorecidos: { nome: string; natureza: string | null; esfera: "municipal" | "estadual" | "privado"; municipio: string | null; codigoIbge: string | null; valor: number }[];
+  favorecidos: { nome: string; natureza: string | null; esfera: "municipal" | "estadual" | "consorcio" | "privado"; municipio: string | null; codigoIbge: string | null; valor: number }[];
 };
 
 export const api = {

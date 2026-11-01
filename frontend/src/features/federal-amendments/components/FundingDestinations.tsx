@@ -6,6 +6,7 @@ import { formatBRL, formatInt, formatPct } from "../../../shared/lib/format";
 const CORES: Record<string, string> = {
   municipio: "bg-emerald-500",
   estado: "bg-sky-500",
+  consorcio: "bg-teal-500",
   federal: "bg-indigo-500",
   privado: "bg-amber-500",
   pessoa_fisica: "bg-slate-400",

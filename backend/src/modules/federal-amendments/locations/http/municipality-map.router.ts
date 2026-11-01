@@ -8,7 +8,7 @@ municipalityMapRouter.get("/mapa", async (req, res, next) => {
   try {
     const year = req.query.ano ? Number(req.query.ano) : undefined;
     const [allocations, plans, expenses, listings, destinations, agreements, coverage] = await Promise.all([
-      prisma.emenda_alocacao.findMany({ where: { ...pbLocalidadeFilter(), ...(year ? { emenda: { ano: year } } : {}) }, select: { localidade_gasto: true, codigo_emenda: true, valor_empenhado: true, valor_pago: true } }),
+      prisma.emenda_alocacao.findMany({ where: { ...pbLocalidadeFilter(), ...(year ? { emenda: { ano: year } } : {}) }, select: { localidade_gasto: true, codigo_emenda: true, valor_empenhado: true, valor_pago: true, valor_resto_pago: true } }),
       prisma.transferegov_plano_acao.findMany({ where: { uf_beneficiario: "PB", ...(year ? { ano_emenda: year } : {}) }, select: { nome_beneficiario: true, valor_custeio: true, valor_investimento: true } }),
       prisma.despesa_mensal.findMany({ where: { uf: "PB", ...(year ? { ano_mes: { startsWith: String(year) } } : {}) }, select: { municipio: true, valor_empenhado: true, valor_pago: true } }),
       prisma.emenda_estadual.findMany({ where: year ? { ano: year } : {}, select: { ano: true, numero_emenda: true } }),

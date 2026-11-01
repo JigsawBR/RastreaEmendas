@@ -136,38 +136,43 @@ export default function EmendaDetail() {
         <Metric
           icon="liquidated" label="Liquidado"
           value={formatBRLCompact(e.valorLiquidado)}
-          context={"Alocação de " + e.ano}
+          context={"No ano da emenda (" + e.ano + ")"}
         />
         <Metric
-          icon="paid" label="Pago"
+          icon="paid" label="Pago até hoje"
           value={formatBRLCompact(e.valorPago)}
           context={
-            e.valorEmpenhado > 0
-              ? formatPct(e.valorPago / e.valorEmpenhado) + " do empenhado · alocação de " + e.ano
-              : "Relação não calculável: empenhado zero"
+            (e.valorEmpenhado > 0
+              ? formatPct(e.valorPago / e.valorEmpenhado) + " do empenhado"
+              : "Relação não calculável: empenhado zero") +
+            (e.valorRestoPago > 0 ? " · " + formatBRLCompact(e.valorRestoPago) + " pagos depois de " + e.ano : "")
           }
         />
         <Metric
-          icon="difference" label="Diferença"
-          value={formatBRLCompact(e.valorEmpenhado - e.valorPago)}
-          context="Empenhado − pago"
+          icon="difference" label="Ainda a pagar"
+          value={formatBRLCompact(e.valorAPagar)}
+          context={
+            e.valorCancelado > 0
+              ? "Empenhado − pago − " + formatBRLCompact(e.valorCancelado) + " cancelados"
+              : "Empenhado − pago até hoje"
+          }
         />
       </div>
       <div className="notice">
         {paymentGap ? (
           <>
             <strong>Por que os valores pagos diferem?</strong> Os cartões acima
-            mostram o que a CGU registra na alocação de {e.ano}:{" "}
-            {formatBRL(e.valorPago)} pagos. Os documentos de pagamento abaixo
-            somam {formatBRL(paidInDocuments!)}: eles reúnem pagamentos de
-            qualquer data e podem incluir os feitos em anos seguintes, como
-            restos a pagar.{" "}
+            mostram o que a CGU registra nas alocações da emenda:{" "}
+            {formatBRL(e.valorPago)} pagos até hoje. Os documentos de pagamento
+            abaixo somam {formatBRL(paidInDocuments!)}; um mesmo documento pode
+            pagar mais de uma emenda ou faltar na consulta de documentos.{" "}
           </>
         ) : null}
-        A diferença entre empenhado e pago não equivale a saldo disponível ou
-        dívida comprovada.
-        {e.valorPago > e.valorEmpenhado &&
-          " O pago supera o empenhado neste recorte, o que ocorre quando há pagamento de restos de exercícios anteriores."}
+        O pago até hoje soma o pago em {e.ano} ({formatBRL(e.valorPagoExercicio)}) e os restos a pagar quitados nos
+        anos seguintes ({formatBRL(e.valorRestoPago)}). O liquidado é só o de {e.ano}: a CGU não informa a
+        liquidação dos restos.
+        {e.valorAPagar > 0 && e.ano < new Date().getFullYear() &&
+          ` Até hoje, ${formatBRL(e.valorAPagar)} empenhados nesta emenda não foram pagos.`}
       </div>
       <section className="panel">
         <h2>Onde está o recurso</h2>
@@ -403,8 +408,8 @@ export default function EmendaDetail() {
       <details className="panel extra-details">
         <summary>Localidades, restos a pagar e destino dos pagamentos</summary>
         <p className="muted small">
-          Código: {e.codigoEmenda} · Restos inscritos:{" "}
-          {formatBRL(e.valorRestoInscrito)}
+          Código: {e.codigoEmenda} · Pago em {e.ano}: {formatBRL(e.valorPagoExercicio)} · Restos pagos
+          depois: {formatBRL(e.valorRestoPago)} · Restos cancelados: {formatBRL(e.valorCancelado)}
         </p>
         <p className="muted small">
           Localidades:{" "}

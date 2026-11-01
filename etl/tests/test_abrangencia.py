@@ -61,17 +61,22 @@ class EmendasNacionaisTests(unittest.TestCase):
         self.assertEqual(esfera("Município"), "municipal")
         self.assertEqual(esfera("Estado ou Distrito Federal"), "estadual")
         self.assertEqual(esfera("Associação Privada"), "privado")
+        self.assertEqual(esfera("Consórcio Público de Direito Público (Associação Pública)"), "consorcio")
+        self.assertEqual(esfera("Consórcio de Sociedades"), "privado", "consórcio de empresas continua privado")
         self.assertEqual(esfera(None), "privado")
 
-    def test_only_amendments_reaching_a_public_entity_are_kept(self):
-        candidatas = {c: {"codigo_emenda": c, "ano": 2025} for c in ("20", "21")}
+    def test_amendments_reaching_only_private_entities_are_kept_and_marked(self):
+        candidatas = {c: {"codigo_emenda": c, "ano": 2025} for c in ("20", "21", "22")}
         emendas, destinos = build_rows(candidatas, [
             ("20", "08778029000100", "MUNICIPIO DE ARACAGI", "Município", "ARAÇAGI", 500),
             ("20", "03303706000110", "FORNECEDOR LTDA", "Sociedade Empresária Limitada", "JOÃO PESSOA", 70),
             ("21", "03303706000110", "FORNECEDOR LTDA", "Sociedade Empresária Limitada", "JOÃO PESSOA", 90),
         ])
-        self.assertEqual([e["codigo_emenda"] for e in emendas], ["20"])
-        self.assertEqual([(d["esfera"], d["codigo_ibge"]) for d in destinos], [("municipal", "2500809"), ("privado", "2507507")])
+        self.assertEqual([e["codigo_emenda"] for e in emendas], ["20", "21"], "22 nao tem favorecido na UF")
+        self.assertEqual(
+            [(d["codigo_emenda"], d["esfera"], d["codigo_ibge"]) for d in destinos],
+            [("20", "municipal", "2500809"), ("20", "privado", "2507507"), ("21", "privado", "2507507")],
+        )
 
 
 if __name__ == "__main__":

@@ -79,6 +79,9 @@ def emendas_nacionais(emendas: pd.DataFrame, years: set[int]) -> dict[str, dict]
 def esfera(natureza: str | None) -> str:
     """Mesmo criterio de etl.federal.classify_favorecidos, pela natureza juridica."""
     texto = natureza or ""
+    # ente publico de varios municipios; vem antes para nao cair em "privado"
+    if re.match(r"cons.rcio p.blico", texto, re.I):
+        return "consorcio"
     if re.search(r"municipal", texto, re.I) or re.match(r"munic", texto, re.I):
         return "municipal"
     if re.search(r"estadual", texto, re.I) or re.match(r"estado", texto, re.I):

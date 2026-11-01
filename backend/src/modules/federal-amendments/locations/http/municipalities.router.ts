@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { paidToDate } from "../../amendments/domain/payments.js";
 import { PB_MULTIPLE_BUCKET, PB_STATE_BUCKET as UF_BUCKET, pbLocalidadeFilter } from "../../amendments/infrastructure/amendment-filters.js";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 
@@ -46,6 +47,7 @@ municipalitiesRouter.get("/", async (req, res) => {
         valor_empenhado: true,
         valor_liquidado: true,
         valor_pago: true,
+        valor_resto_pago: true,
       },
     }),
     prisma.despesa_mensal.findMany({
@@ -127,7 +129,7 @@ municipalitiesRouter.get("/", async (req, res) => {
     acc.emendas.add(a.codigo_emenda);
     acc.valorEmpenhado += Number(a.valor_empenhado ?? 0);
     acc.valorLiquidado += Number(a.valor_liquidado ?? 0);
-    acc.valorPago += Number(a.valor_pago ?? 0);
+    acc.valorPago += paidToDate(a);
   }
 
   for (const d of despesas) {

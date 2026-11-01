@@ -1,4 +1,9 @@
-"""Emendas aplicadas em varias UFs que chegaram a entes da PB.
+"""Emendas aplicadas em varias UFs com favorecidos na PB.
+
+Guarda tambem as emendas que so pagaram a entidades privadas com sede na PB:
+a sede nao prova que o recurso foi aplicado aqui, mas sem elas a emenda some
+do sistema. O que conta como recebido pela PB continua sendo so o dos entes
+publicos (a API separa os dois valores).
 
 Depende da tabela `favorecido` (etl.federal.load_favorecidos) e de `emenda`
 (etl.federal): uma emenda que ja esta na base da PB nao entra aqui, para nao
@@ -32,7 +37,7 @@ FAVORECIDOS_SQL = text("""
 
 
 def build_rows(candidatas: dict[str, dict], favorecidos: list[tuple]) -> tuple[list[dict], list[dict]]:
-    """Emendas com pelo menos um ente publico da UF entre os favorecidos."""
+    """Emendas com pelo menos um favorecido da UF, publico ou privado."""
     destinos: dict[str, list[dict]] = defaultdict(list)
     for codigo, favorecido, nome, natureza, municipio, valor in favorecidos:
         destinos[codigo].append({
@@ -46,7 +51,7 @@ def build_rows(candidatas: dict[str, dict], favorecidos: list[tuple]) -> tuple[l
             "codigo_ibge": resolve_municipality(municipio) if municipio else None,
             "valor_recebido": Decimal(valor),
         })
-    mantidas = sorted(c for c, rows in destinos.items() if any(r["esfera"] != "privado" for r in rows))
+    mantidas = sorted(destinos)
     return [candidatas[c] for c in mantidas], [r for c in mantidas for r in destinos[c]]
 
 
@@ -72,14 +77,16 @@ def run(engine, uf: str, years: set[int], *, refresh: bool = False) -> None:
         do_ano = [d for d in destinos if d["ano"] == ano]
         publico = sum(d["valor_recebido"] for d in do_ano if d["esfera"] != "privado")
         privado = sum(d["valor_recebido"] for d in do_ano if d["esfera"] == "privado")
+        com_entes = {d["codigo_emenda"] for d in do_ano if d["esfera"] != "privado"}
         logger.info(
-            "%d: %d emendas nacionais com entes da %s | recebido por entes publicos R$ %s | por privados R$ %s",
-            ano, len({d["codigo_emenda"] for d in do_ano}), uf, f"{publico:,.2f}", f"{privado:,.2f}",
+            "%d: %d emendas nacionais com favorecidos da %s (%d com entes publicos) | "
+            "recebido por entes publicos R$ %s | por privados R$ %s",
+            ano, len({d["codigo_emenda"] for d in do_ano}), uf, len(com_entes), f"{publico:,.2f}", f"{privado:,.2f}",
         )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Emendas nacionais com recurso recebido por entes da UF")
+    parser = argparse.ArgumentParser(description="Emendas nacionais com favorecidos na UF")
     parser.add_argument("--years", default="2023-2026")
     parser.add_argument("--uf", default="PB")
     parser.add_argument("--refresh", action="store_true", help="baixa de novo o arquivo aberto de emendas")

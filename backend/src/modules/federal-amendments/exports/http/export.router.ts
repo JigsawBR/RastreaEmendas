@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { findAmendments } from "../../amendments/application/find-amendments.js";
+import { paidToDate } from "../../amendments/domain/payments.js";
 import { serializeCsv } from "../../../../shared/serialization/csv.js";
 
 export const exportRouter = Router();
@@ -33,7 +34,10 @@ exportRouter.get("/emendas", async (req, res) => {
         subfuncao: a.subfuncao,
         valor_empenhado: a.valor_empenhado ? Number(a.valor_empenhado) : 0,
         valor_liquidado: a.valor_liquidado ? Number(a.valor_liquidado) : 0,
-        valor_pago: a.valor_pago ? Number(a.valor_pago) : 0,
+        valor_pago: paidToDate(a),
+        valor_pago_no_exercicio: a.valor_pago ? Number(a.valor_pago) : 0,
+        valor_restos_pagos: a.valor_resto_pago ? Number(a.valor_resto_pago) : 0,
+        valor_restos_cancelados: a.valor_resto_cancelado ? Number(a.valor_resto_cancelado) : 0,
       });
     }
   }
@@ -49,6 +53,9 @@ exportRouter.get("/emendas", async (req, res) => {
     "valor_empenhado",
     "valor_liquidado",
     "valor_pago",
+    "valor_pago_no_exercicio",
+    "valor_restos_pagos",
+    "valor_restos_cancelados",
   ];
   const csv = serializeCsv(
     headers,

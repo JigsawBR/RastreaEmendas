@@ -63,6 +63,10 @@ custeio de saúde fundo a fundo.
 | 2025 | 93 → 177 | R$ 189,5 mi → R$ 1.065,0 mi | R$ 31,6 mi → R$ 834,9 mi | 16,7% → 78,4% |
 | 2026 | 67 → 145 | R$ 57,7 mi → R$ 793,3 mi | R$ 16,2 mi → R$ 563,0 mi | 28,1% → 71,0% |
 
+A tabela usa o pago no ano da emenda, critério da época desta carga. Desde
+2026-10-30 o sistema mostra o pago até hoje, com os restos a pagar quitados
+depois: 96,8% em 2023, 94,4% em 2024, 86,4% em 2025 e 71,0% em 2026.
+
 A taxa de execução sobe porque transferências fundo a fundo e especiais são
 pagas logo após o empenho, ao contrário das emendas executadas por compra
 direta. Comparações com números anteriores a esta carga precisam levar isso
@@ -79,20 +83,35 @@ natureza jurídica do favorecido. Entidades privadas aparecem apenas como sede:
 uma empresa ou organização social sediada na Paraíba não indica que o
 recurso foi aplicado no estado.
 
-| Ano | Emendas | Recebido por entes públicos da PB | Recebido por privados sediados na PB |
+| Ano | Emendas (com ente público) | Recebido por entes públicos da PB | Recebido por privados sediados na PB |
 |---|---|---|---|
-| 2023 | 6 | R$ 182,4 mi | R$ 7,8 mi |
-| 2024 | 16 | R$ 90,1 mi | R$ 27 mil |
-| 2025 | 14 | R$ 301,8 mi | R$ 6,2 mi |
-| 2026 | 8 | R$ 305,8 mi | — |
+| 2023 | 24 (7) | R$ 182,7 mi | R$ 12,1 mi |
+| 2024 | 37 (16) | R$ 90,1 mi | R$ 2,5 mi |
+| 2025 | 34 (14) | R$ 301,8 mi | R$ 11,5 mi |
+| 2026 | 12 (8) | R$ 305,8 mi | R$ 1,0 mi |
 
-Só são guardadas emendas com ao menos um ente público da Paraíba entre os
-favorecidos. Os dados ficam em `emenda_nacional` e `emenda_nacional_destino`,
-a API os expõe em `GET /emendas-nacionais` e a interface em
+São guardadas todas as emendas com ao menos um favorecido na Paraíba. As 62
+que só pagaram a entidades privadas daqui (R$ 13,0 mi) aparecem na lista, mas
+não somam ao recebido pela Paraíba: entre elas há casos claramente locais,
+como equipamento cultural de uma fundação de Campina Grande, e casos em que a
+entidade daqui executa em outro lugar. Os dados ficam em `emenda_nacional` e
+`emenda_nacional_destino`, a API os expõe em `GET /emendas-nacionais` (com
+`emendasComEntes` separado de `totalEmendas`) e a interface em
 `/emendas-nacionais`, com aviso de que não estão somados aos indicadores.
+
+Consórcio público (natureza "Consórcio Público de Direito Público") conta como
+ente público, em categoria própria: atende vários municípios, então a cidade
+sede não vira a beneficiada. O único na base é o Consórcio Intermunicipal de
+Saúde do Cariri Ocidental (Sumé). Consórcio de empresas continua privado.
 
 ## Limites
 
+- O recorte é pelo exercício da emenda, de 2023 a 2026, por decisão com o
+  orientador (2026-10-31). Emendas de exercícios anteriores pagas nesse período
+  ficam de fora: em 2023–2026 elas pagaram R$ 559 mi a prefeituras e ao governo
+  da Paraíba (R$ 621 mi com os privados), quase tudo de emendas de 2019 a 2022.
+  Os restos a pagar das emendas de 2023 em diante estão incluídos no "pago até
+  hoje".
 - O arquivo aberto é histórico e a carga federal o lê do cache; use
   `--refresh` para baixá-lo de novo.
 - Uma emenda que deixa de aparecer na fonte não é removida, como no restante
