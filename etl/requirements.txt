@@ -1,5 +1,8 @@
-requests
-pandas
-SQLAlchemy
-psycopg[binary]
-python-dotenv
+# Fixados: pandas 3.x e SQLAlchemy 2.1+ exigem Python >= 3.11.
+# Estas são as versões mais recentes compatíveis com Python 3.10
+# (verificadas no PyPI em 2026-12-04).
+requests==2.34.2
+pandas==2.3.3
+SQLAlchemy==2.0.59
+psycopg[binary]==3.3.9
+python-dotenv==1.2.4
