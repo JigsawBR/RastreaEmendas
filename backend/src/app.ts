@@ -31,9 +31,10 @@ export function buildApp() {
       await prisma.$queryRaw`SELECT 1`;
       res.json({ status: "ok", db: "up" });
     } catch (err) {
-      res
-        .status(503)
-        .json({ status: "degraded", db: "down", error: String(err) });
+      // O detalhe do erro (mensagem do Prisma/driver) fica só no log do
+      // servidor: a resposta não pode vazar informação interna.
+      console.error(err);
+      res.status(503).json({ status: "degraded", db: "down" });
     }
   });
 
@@ -52,6 +53,12 @@ export function buildApp() {
   app.use("/resumo", analyticsRouter);
   app.use("/export", exportRouter);
 
+  // Rota desconhecida: JSON, como o resto da API, e não o HTML padrão do
+  // Express.
+  app.use((_req, res) => {
+    res.status(404).json({ error: "rota_nao_encontrada" });
+  });
+
   app.use(
     (
       err: unknown,
@@ -59,8 +66,13 @@ export function buildApp() {
       res: express.Response,
       _next: express.NextFunction,
     ) => {
+      // O erro completo fica só no log do servidor; o cliente recebe uma
+      // mensagem genérica, sem detalhe interno (Prisma, driver, stack).
       console.error(err);
-      res.status(500).json({ error: "internal_error", message: String(err) });
+      res.status(500).json({
+        error: "internal_error",
+        message: "Erro interno. Tente novamente mais tarde.",
+      });
     },
   );
 
