@@ -5,7 +5,7 @@ from etl.shared.years import parse_years
 from collections import Counter
 from decimal import Decimal
 
-from sqlalchemy import text
+from sqlalchemy import delete, select, text
 
 from etl.federal.abrangencia import is_multiplo_na_uf, multiplo_na_uf
 from etl.federal.api_client import PortalClient
@@ -98,6 +98,95 @@ def revalidate_valores(client: PortalClient, year: int, rows: list[dict], *, ref
     return revalidadas
 
 
+def transformar_linhas(rows: list[dict], year: int) -> tuple[dict[str, dict], list[dict], int]:
+    """Transforma as linhas do ano, ignorando as malformadas.
+
+    Uma linha invalida nao pode derrubar a carga do ano inteiro: ela e
+    registrada com o motivo e descartada, e a contagem volta no log de
+    `run_year`. As linhas validas nao mudam. A emenda e a alocacao de uma
+    mesma linha sao transformadas juntas, para uma linha nao entrar pela
+    metade (emenda sem alocacao) quando so uma das duas falha.
+    """
+    emendas: dict[str, dict] = {}
+    alocacoes: list[dict] = []
+    ignoradas = 0
+    for row in rows:
+        try:
+            emenda = transform_emenda(row)
+            alocacao = transform_alocacao(row)
+        except Exception as exc:
+            ignoradas += 1
+            logger.warning("Year %d: linha malformada ignorada (%s): %r", year, exc, row)
+            continue
+        emendas[emenda["codigo_emenda"]] = emenda
+        alocacoes.append(alocacao)
+    return emendas, alocacoes, ignoradas
+
+
+def remover_obsoletos(
+    engine, year: int, codigos: set[str], graos: set[tuple[str, str, str, str]],
+) -> dict[str, int]:
+    """Remove do ano as linhas que sumiram da fonte.
+
+    So toca `emenda`, `emenda_alocacao` e `documento_despesa` do ano
+    carregado: os dados estaduais vivem em tabelas proprias
+    (`emenda_estadual`, `state_amendment_destination`,
+    `state_expense_document`) e nunca sao tocados aqui. `correcao_alocacao`
+    tambem nao: e a evidencia de uma correcao ja confirmada, e reaplicar a
+    correcao se a emenda voltar a fonte depende dela.
+
+    Sem linhas frescas nao ha limpeza: uma fonte vazia e tratada como falha
+    de coleta, nao como "todas as emendas sumiram". Os documentos de
+    emendas mantidas tambem nao sao removidos: o endpoint de documentos e
+    consultado por emenda, e uma pagina vazia transitoria seria
+    indistinguivel de "sem mais documentos".
+    """
+    removidos = {"emendas": 0, "alocacoes": 0, "documentos": 0}
+    if not codigos:
+        logger.warning("Year %d: nenhuma emenda fresca; limpeza do ano ignorada", year)
+        return removidos
+    with engine.begin() as conn:
+        existentes = {c for (c,) in conn.execute(
+            select(Emenda.codigo_emenda).where(Emenda.ano == year)
+        )}
+        removidas = existentes - codigos
+        graos_existentes = conn.execute(
+            select(
+                EmendaAlocacao.id,
+                EmendaAlocacao.codigo_emenda,
+                EmendaAlocacao.localidade_gasto,
+                EmendaAlocacao.funcao,
+                EmendaAlocacao.subfuncao,
+            )
+            .join(Emenda, Emenda.codigo_emenda == EmendaAlocacao.codigo_emenda)
+            .where(Emenda.ano == year)
+        ).all()
+        ids_obsoletos = [
+            r.id for r in graos_existentes
+            if r.codigo_emenda in removidas
+            or (r.codigo_emenda, r.localidade_gasto, r.funcao, r.subfuncao) not in graos
+        ]
+        # ordem respeita as FKs: documento e alocacao referenciam emenda
+        if removidas:
+            removidos["documentos"] = conn.execute(
+                delete(DocumentoDespesa).where(DocumentoDespesa.codigo_emenda.in_(removidas))
+            ).rowcount
+        if ids_obsoletos:
+            removidos["alocacoes"] = conn.execute(
+                delete(EmendaAlocacao).where(EmendaAlocacao.id.in_(ids_obsoletos))
+            ).rowcount
+        if removidas:
+            removidos["emendas"] = conn.execute(
+                delete(Emenda).where(Emenda.codigo_emenda.in_(removidas))
+            ).rowcount
+    if removidos["emendas"] or removidos["alocacoes"] or removidos["documentos"]:
+        logger.info(
+            "Year %d: removidos %d emendas, %d alocacoes e %d documentos obsoletos",
+            year, removidos["emendas"], removidos["alocacoes"], removidos["documentos"],
+        )
+    return removidos
+
+
 def run_year(
     client: PortalClient, engine, year: int, uf: str, skip_documentos: bool,
     multiplo: set[tuple[str, str, str]], *, refresh: bool = False,
@@ -115,13 +204,21 @@ def run_year(
 
     uf_rows = revalidate_valores(client, year, uf_rows, refresh=refresh)
 
-    emendas = {r["codigoEmenda"]: transform_emenda(r) for r in uf_rows}
-    alocacoes = [transform_alocacao(r) for r in uf_rows]
+    emendas, alocacoes, ignoradas = transformar_linhas(uf_rows, year)
+    if ignoradas:
+        logger.warning("Year %d: %d de %d linhas malformadas ignoradas", year, ignoradas, len(uf_rows))
     upsert_rows(engine, Emenda, list(emendas.values()), ["codigo_emenda"])
     upsert_rows(
         engine, EmendaAlocacao, alocacoes,
         ["codigo_emenda", "localidade_gasto", "funcao", "subfuncao"],
     )
+    # a carga e um upsert: sem isto, uma emenda que sai da fonte (ou perde
+    # uma funcao/localidade) continua no banco para sempre
+    graos = {
+        (a["codigo_emenda"], a["localidade_gasto"], a["funcao"], a["subfuncao"])
+        for a in alocacoes
+    }
+    remover_obsoletos(engine, year, set(emendas), graos)
     # a carga acabou de sobrescrever valor_empenhado com o que veio da API, o
     # que desfaz o que ja foi confirmado pela soma dos empenhos
     restauradas = aplicar_correcoes(engine)
@@ -146,6 +243,7 @@ def run_year(
     # identicos, por isso a deduplicacao pela chave de negocio
     docs_by_key: dict[tuple[str, str], dict] = {}
     raw_doc_count = 0
+    docs_sem_codigo = 0
     all_codigos = sorted(emendas)
     # "S/I" (Sem Informacao) aparece como codigoEmenda em algumas linhas e
     # nao pode ser consultado no endpoint de documentos
@@ -158,11 +256,22 @@ def run_year(
         raw_doc_count += len(raw_docs)
         for d in raw_docs:
             row = transform_documento(d, codigo)
+            if not row["codigo_documento"]:
+                # sem codigo nao ha como inserir (e chave primaria): o
+                # documento e descartado em vez de derrubar o lote inteiro
+                docs_sem_codigo += 1
+                logger.warning(
+                    "Year %d: documento sem codigo ignorado (emenda %s): %r",
+                    year, codigo, d,
+                )
+                continue
             docs_by_key[(row["codigo_documento"], row["codigo_emenda"])] = row
         if i % 20 == 0:
             logger.info("Year %d: documentos fetched for %d/%d emendas", year, i, len(codigos))
 
     doc_rows = list(docs_by_key.values())
+    if docs_sem_codigo:
+        logger.warning("Year %d: %d documentos sem codigo ignorados", year, docs_sem_codigo)
     if raw_doc_count != len(doc_rows):
         logger.info("Year %d: %d duplicated documentos collapsed", year, raw_doc_count - len(doc_rows))
     upsert_rows(engine, DocumentoDespesa, doc_rows, ["codigo_documento", "codigo_emenda"])
