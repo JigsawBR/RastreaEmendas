@@ -2,12 +2,15 @@ import { Router } from "express";
 import { paidToDate } from "../../amendments/domain/payments.js";
 import { pbLocalidadeFilter } from "../../amendments/infrastructure/amendment-filters.js";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
+import { paginate, parseListPagination } from "../../../../shared/http/pagination.js";
 
 export const parliamentariansRouter = Router();
 
-// GET /parlamentares?ano=
+// GET /parlamentares?ano=&limit=&offset=
+// Os itens são paginados com teto de 500; os valores agregados não mudam.
 parliamentariansRouter.get("/", async (req, res) => {
   const ano = req.query.ano ? Number(req.query.ano) : undefined;
+  const { limit, offset } = parseListPagination(req.query);
 
   const alocacoes = await prisma.emenda_alocacao.findMany({
     where: {
@@ -43,16 +46,19 @@ parliamentariansRouter.get("/", async (req, res) => {
     map.set(key, acc);
   }
 
-  const items = Array.from(map.values())
-    .map((m) => ({
-      nomeAutor: m.nomeAutor,
-      autor: m.autor,
-      quantidadeEmendas: m.quantidadeEmendas.size,
-      valorEmpenhado: m.valorEmpenhado,
-      valorLiquidado: m.valorLiquidado,
-      valorPago: m.valorPago,
-    }))
-    .sort((a, b) => b.valorEmpenhado - a.valorEmpenhado);
+  const page = paginate(
+    Array.from(map.values())
+      .map((m) => ({
+        nomeAutor: m.nomeAutor,
+        autor: m.autor,
+        quantidadeEmendas: m.quantidadeEmendas.size,
+        valorEmpenhado: m.valorEmpenhado,
+        valorLiquidado: m.valorLiquidado,
+        valorPago: m.valorPago,
+      }))
+      .sort((a, b) => b.valorEmpenhado - a.valorEmpenhado),
+    { limit, offset },
+  );
 
-  res.json({ ano: ano ?? null, items });
+  res.json({ ano: ano ?? null, total: page.total, limit: page.limit, offset: page.offset, items: page.items });
 });
