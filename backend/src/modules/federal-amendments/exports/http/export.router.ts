@@ -154,6 +154,20 @@ exportRouter.get("/destinos", async (req, res) => {
   );
   startCsvStream(res, "destinos.csv", ["destino", "favorecido", "municipio_favorecido", "uf_favorecido", "valor_empenhado"], false);
   for (const grupo of grupos) {
+    if (grupo.destino === "pessoa_fisica") {
+      // Como no frontend (PR #3), pessoas físicas não são identificadas:
+      // o CSV traz uma linha agregada por grupo — quantidade e valor, com o
+      // aviso de identidade não identificável — e nenhum nome.
+      const empenhos = grupo.documentos;
+      res.write(csvRow([
+        grupo.rotulo,
+        `Pessoa física — identidade não identificável (CPF mascarado na fonte; ${empenhos} ${empenhos === 1 ? "empenho" : "empenhos"})`,
+        null,
+        null,
+        grupo.valor,
+      ]));
+      continue;
+    }
     for (const f of grupo.favorecidos) {
       res.write(csvRow([grupo.rotulo, f.nome, f.municipio, f.uf, f.valor]));
     }

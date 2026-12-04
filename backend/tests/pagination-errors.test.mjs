@@ -142,3 +142,29 @@ test("exportação de destinos escreve CSV em streaming", async () => {
     assert.ok(body.includes("FUNDO MUNICIPAL DE SAÚDE"));
   });
 });
+
+test("exportação de destinos não identifica pessoas físicas no CSV", async () => {
+  const doc = (destino, favorecido, valor) => ({
+    destino_recurso: destino,
+    nome_favorecido: favorecido,
+    municipio_favorecido: "João Pessoa",
+    uf_favorecido: "PB",
+    valor_documento: valor,
+  });
+  stub(prisma.documento_despesa, "findMany", async () => [
+    doc("pessoa_fisica", "FULANO DE TAL", 100),
+    doc("pessoa_fisica", "BELTRANO DE TAL", 50),
+    doc("municipio", "PREFEITURA DE JOÃO PESSOA", 200),
+  ]);
+  await withServer(async (base) => {
+    const res = await fetch(`${base}/export/destinos?ano=2024`);
+    assert.equal(res.status, 200);
+    const body = await res.text();
+    assert.equal(body.includes("FULANO DE TAL"), false);
+    assert.equal(body.includes("BELTRANO DE TAL"), false);
+    assert.ok(body.includes("PREFEITURA DE JOÃO PESSOA"));
+    // uma linha agregada preserva quantidade e valor, sem nenhum nome
+    assert.match(body, /Pessoa física — identidade não identificável \(CPF mascarado na fonte; 2 empenhos\)/);
+    assert.ok(body.includes('"150"'));
+  });
+});
