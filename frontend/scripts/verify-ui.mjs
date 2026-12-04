@@ -130,7 +130,7 @@ try {
     "/src/features/federal-amendments/components/FundingDestinations.tsx",
     "/?ano=2024",
     (c) => c.setQueryData(["destino", 2024], destino),
-    { defaultAberto: true },
+    { ano: 2024, defaultAberto: true },
   );
   assert.match(destinoAberto, /PREFEITURA MUNICIPAL DE TESTE/, "outros destinos continuam listando o favorecido");
   assert.ok(!destinoAberto.includes("FULANO DE TAL"), "pessoa física não é identificada pelo nome");
