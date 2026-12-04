@@ -5,12 +5,16 @@ import { getAmendmentSource } from "../shared/lib/amendment-source";
 import SourceSelector from "../shared/components/SourceSelector";
 import { readSource, sourceLabel } from "../shared/lib/sources";
 import { Badge, PageHeading, QueryState } from "../shared/components/DesignSystem";
-const years = [2023, 2024, 2025, 2026];
+import { YEARS, YEARS_ASC } from "../shared/lib/years";
+// Single source for the loaded exercises (see shared/lib/years.ts).
+const years = YEARS_ASC;
+const firstYear = YEARS_ASC[0];
+const lastYear = YEARS[0];
 export default function DataSources() {
   const [search, setSearch] = useSearchParams();
   const coverageSource = readSource(search);
   const [source, setSource] = useState("federal");
-  const [period, setPeriod] = useState("2023-2026");
+  const [period, setPeriod] = useState(`${firstYear}-${lastYear}`);
   const [refresh, setRefresh] = useState(true);
   const [prepared, setPrepared] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -95,7 +99,7 @@ export default function DataSources() {
         </section>
       </div>
       <div className="notice">
-        Exercícios previstos: 2023 a 2026. Cobertura e atualização devem ser
+        Exercícios previstos: {firstYear} a {lastYear}. Cobertura e atualização devem ser
         confirmadas por fonte. Na base federal, a API registra como
         &ldquo;MÚLTIPLO&rdquo; emendas repartidas entre vários municípios, sem dizer
         a UF; o arquivo aberto da CGU diz, e as aplicadas inteiras na Paraíba
@@ -203,7 +207,7 @@ export default function DataSources() {
                   reset();
                 }}
               >
-                <option value="2023-2026">2023 a 2026</option>
+                <option value={`${firstYear}-${lastYear}`}>{firstYear} a {lastYear}</option>
                 {years.map((y) => (
                   <option key={y}>{y}</option>
                 ))}

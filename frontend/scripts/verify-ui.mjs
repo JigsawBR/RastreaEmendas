@@ -91,7 +91,7 @@ try {
     ] });
   });
   assert.match(home, /Por órgão executor/);
-  assert.ok(home.includes("orgao=MINISTERIO%20DA%20SAUDE"), "o órgão leva à consulta filtrada");
+  assert.ok(home.includes("orgao=36000"), "o órgão federal filtra pelo código, como o estadual");
   assert.ok(!home.includes("orgao=%C3%93rg%C3%A3o"), "órgão não identificado não vira filtro");
   assert.match(home, /Por parlamentar/);
   assert.ok(home.includes("parlamentar=Parlamentar%20de%20teste"));
@@ -107,6 +107,25 @@ try {
   assert.match(home, /Encontre uma emenda/);
   assert.ok(home.includes("/emendas?origem=federal&amp;ano=2024"));
   assert.ok(home.indexOf("Encontre uma emenda") < home.indexOf("Empenhado"), "a busca vem antes dos indicadores");
+  // Destinos: a barra e os grupos expandem, e pessoas físicas não são
+  // identificadas pelo nome (só o CPF é mascarado na fonte).
+  const destino = {
+    ano: 2024,
+    valorTotal: 1500,
+    grupos: [
+      { destino: "municipio", rotulo: "Repasse a município", descricao: "Empenhos destinados a uma prefeitura ou fundo municipal.", documentos: 1, missingValueCount: 0, valor: 1000, favorecidos: [{ nome: "PREFEITURA MUNICIPAL DE TESTE", municipio: "Cajazeiras", uf: "PB", codigoIbge: "2503704", valor: 1000 }] },
+      { destino: "pessoa_fisica", rotulo: "Pessoa física", descricao: "O CPF é mascarado na fonte, então o favorecido não é identificável.", documentos: 2, missingValueCount: 0, valor: 500, favorecidos: [{ nome: "FULANO DE TAL", municipio: "João Pessoa", uf: "PB", codigoIbge: "2507507", valor: 500 }] },
+    ],
+  };
+  const homeDestino = await render("/src/pages/Home.tsx", "/?ano=2024", (c) => {
+    c.setQueryData(["resumo", "federal", 2024], summary);
+    c.setQueryData(["destino", 2024], destino);
+  });
+  assert.match(homeDestino, /Destinação dos empenhos/);
+  assert.match(homeDestino, /PREFEITURA MUNICIPAL DE TESTE/, "outros destinos continuam listando o favorecido");
+  assert.ok(!homeDestino.includes("FULANO DE TAL"), "pessoa física não é identificada pelo nome");
+  assert.match(homeDestino, /identidade não identificável/, "pessoa física aparece só agregada");
+  assert.ok(homeDestino.includes('aria-expanded="false"'), "o grupo de destinos expande e colapsa");
   const zero = await render("/src/pages/Home.tsx", "/?ano=2024", (c) =>
     c.setQueryData(["resumo", "federal", 2024], {
       ...summary,
@@ -243,6 +262,32 @@ try {
   assert.match(gap, /Por que os valores pagos diferem/);
   assert.match(gap, /R\$\s600\.000,00 pagos até hoje/);
   assert.match(gap, /somam R\$\s900\.000,00/);
+  // Evidências: a URL da fonte passa pela mesma validação do documento —
+  // um valor `javascript:` não vira link, e uma fonte válida continua abrindo.
+  const detailEvidence = await render(
+    "/src/features/federal-amendments/pages/AmendmentDetail.tsx",
+    "/emendas/20240001",
+    (c) => {
+      c.setQueryData(["emenda", "20240001"], { ...item, ...payments, alocacoes: [] });
+      c.setQueryData(["cadeia", "20240001"], {
+        totalDocumentos: 0,
+        estagios: ["Empenho", "Liquidação", "Pagamento"].map((estagio) => ({ estagio, quantidade: 0, documentos: [] })),
+      });
+      c.setQueryData(["dist", "20240001"], { porFuncao: [], porOrgao: [] });
+      c.setQueryData(["rastr", "20240001"], { score: 0, atendidos: 0, total: 5, criterios: [] });
+      c.setQueryData(["evidence", "federal", 2024, "20240001"], {
+        evidencias: [
+          { id: "ev-1", fonte: "transferegov_specials", tipo: "local_payment", status: "declared", titulo: "Despesa local E2E", fonteUrl: "javascript:alert(1)", coletadoEm: "2026-10-15T12:00:00Z", regraVinculo: "Relatório → plano.", dados: { nome: "Fornecedor E2E Local", papel: "recebedor_declarado", documentoUrl: "https://example.gov.br/termo.pdf" } },
+          { id: "ev-2", fonte: "transferegov_specials", tipo: "local_payment", status: "declared", titulo: "Outra despesa", fonteUrl: "https://example.gov.br/fonte.zip", coletadoEm: "2026-10-15T12:00:00Z", regraVinculo: "Relatório → plano.", dados: { nome: "Outro fornecedor", papel: "recebedor_declarado" } },
+        ],
+        cobertura: [{ fonte: "transferegov_specials", registrosConsultados: 3, evidenciasNoExercicio: 2, coletadoEm: "2026-10-15T12:00:00Z", escopo: "Plano E2E" }],
+        observacao: "Observação de teste.",
+      });
+    },
+  );
+  assert.ok(!detailEvidence.includes("javascript:"), "fonteUrl inválida não vira link");
+  assert.match(detailEvidence, /Baixar fonte \(ZIP\)/, "fonte válida em ZIP continua com link");
+  assert.match(detailEvidence, /Abrir documento ou contrato/, "documento válido continua com link");
   const sources = await render(
     "/src/pages/DataSources.tsx",
     "/sobre-os-dados",

@@ -138,7 +138,7 @@ export default function Home() {
     ? stateSummary.porOrgao.map((o) => ({ label: o.orgao, value: o.empenhado, detail: paid(o.pago), to: filtered("orgao", o.codigoOrgao ?? o.orgao) }))
     : (organs.data?.items ?? []).map((o) => ({
         label: o.nomeOrgao, value: o.valorEmpenhado, detail: amendments(o.emendas),
-        to: o.codigoOrgao ? filtered("orgao", o.nomeOrgao) : undefined,
+        to: o.codigoOrgao ? filtered("orgao", o.codigoOrgao) : undefined,
       }));
   const authorRows: Ranked[] = stateSummary
     ? stateSummary.porParlamentar.map((p) => ({

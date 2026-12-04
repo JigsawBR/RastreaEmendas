@@ -31,6 +31,9 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 
 function EvidenceCard({ record, showRule }: { record: Evidence; showRule: boolean }) {
   const d = record.dados, documentUrl = publicUrl(d.documentoUrl);
+  // A URL da fonte passa pela mesma validação do documento: só http(s), sem
+  // credenciais. Sem isso, um valor como `javascript:` viraria um link ativo.
+  const sourceUrl = publicUrl(record.fonteUrl);
   return <article className="evidence-card">
     <Badge warning={record.status !== "confirmed" && record.status !== "reviewed"}>{statuses[record.status] ?? record.status}</Badge>
     <h3>{record.titulo}</h3>
@@ -48,8 +51,8 @@ function EvidenceCard({ record, showRule }: { record: Evidence; showRule: boolea
     {showRule && d.observacao && <p className="muted small">{d.observacao}</p>}
     <p className="small">{sources[record.fonte] ?? record.fonte} · Coleta: {formatDate(record.coletadoEm)}</p>
     <div className="evidence-links">
-      {record.fonteUrl && <a href={record.fonteUrl} target="_blank" rel="noopener noreferrer">{record.fonteUrl.endsWith(".zip") ? "Baixar fonte (ZIP)" : "Consultar fonte"}</a>}
-      {documentUrl && documentUrl !== record.fonteUrl && <a href={documentUrl} target="_blank" rel="noopener noreferrer">Abrir documento ou contrato</a>}
+      {sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer">{sourceUrl.endsWith(".zip") ? "Baixar fonte (ZIP)" : "Consultar fonte"}</a>}
+      {documentUrl && documentUrl !== sourceUrl && <a href={documentUrl} target="_blank" rel="noopener noreferrer">Abrir documento ou contrato</a>}
     </div>
   </article>;
 }
