@@ -34,9 +34,14 @@ organizationsRouter.get("/", async (req, res) => {
   const orgaos = new Map<string, Agg>();
   for (const d of documentos) {
     const unidade = d.orgao_executor ? porCodigo.get(d.orgao_executor) : undefined;
+    const codigoOrgao = unidade?.codigo_orgao ?? null;
     const nome = unidade?.nome_orgao ?? unidade?.nome ?? "Órgão não identificado";
-    const acc = orgaos.get(nome) ?? {
-      codigoOrgao: unidade?.codigo_orgao ?? null,
+    // agrupa pelo codigo do orgao: orgaos distintos com o mesmo nome nao se
+    // fundem. Sem codigo conhecido, o nome e a chave (balde unico de
+    // "Órgão não identificado", com codigoOrgao null).
+    const key = codigoOrgao ?? nome;
+    const acc = orgaos.get(key) ?? {
+      codigoOrgao,
       nomeOrgao: nome,
       emendas: new Set<string>(),
       documentos: 0,
@@ -47,7 +52,7 @@ organizationsRouter.get("/", async (req, res) => {
     acc.documentos += 1;
     if (d.valor_documento == null) acc.documentosSemValor += 1;
     acc.valorEmpenhado += Number(d.valor_documento ?? 0);
-    orgaos.set(nome, acc);
+    orgaos.set(key, acc);
   }
 
   res.json({
