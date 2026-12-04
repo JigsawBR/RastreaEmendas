@@ -131,7 +131,12 @@ test("exportação de destinos escreve CSV em streaming", async () => {
     const res = await fetch(`${base}/export/destinos?ano=2024`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type") ?? "", /text\/csv/);
-    const body = await res.text();
+    // res.text() decodes with TextDecoder, which strips a leading BOM, so
+    // the raw bytes are checked: the endpoint must emit the BOM (csvHeader)
+    // followed by the header line.
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
+    const body = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
     assert.ok(body.startsWith("\uFEFFdestino;favorecido;"));
     assert.ok(body.includes("PREFEITURA DE JOÃO PESSOA"));
     assert.ok(body.includes("FUNDO MUNICIPAL DE SAÚDE"));
