@@ -13,7 +13,7 @@ const CORES: Record<string, string> = {
   nao_informado: "bg-slate-300",
 };
 
-type Props = { ano: number } | { codigoEmenda: string };
+type Props = { ano: number; defaultAberto?: boolean } | { codigoEmenda: string; defaultAberto?: boolean };
 
 export default function DestinoDoDinheiro(props: Props) {
   const porEmenda = "codigoEmenda" in props;
@@ -55,7 +55,7 @@ export default function DestinoDoDinheiro(props: Props) {
 
       <div className="mt-5 space-y-3">
         {data.grupos.map((g) => (
-          <Grupo key={g.destino} grupo={g} total={data.valorTotal} />
+          <Grupo key={g.destino} grupo={g} total={data.valorTotal} defaultAberto={props.defaultAberto} />
         ))}
       </div>
 
@@ -87,8 +87,8 @@ function Barra({ data }: { data: DestinoResponse }) {
   );
 }
 
-function Grupo({ grupo, total }: { grupo: DestinoResponse["grupos"][number]; total: number }) {
-  const [aberto, setAberto] = useState(false);
+function Grupo({ grupo, total, defaultAberto }: { grupo: DestinoResponse["grupos"][number]; total: number; defaultAberto?: boolean }) {
+  const [aberto, setAberto] = useState(defaultAberto ?? false);
   return (
     <div className="border border-slate-200 rounded-md">
       <button

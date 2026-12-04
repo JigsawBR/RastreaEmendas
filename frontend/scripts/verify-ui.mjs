@@ -39,7 +39,7 @@ const item = {
   repasseMunicipio: 250000,
 };
 const payments = { valorPagoExercicio: 450000, valorRestoPago: 150000, valorCancelado: 0, valorAPagar: 400000 };
-async function render(module, url, populate) {
+async function render(module, url, populate, props = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -61,7 +61,7 @@ async function render(module, url, populate) {
               : module.includes("AmendmentDetail")
                 ? "/emendas/:codigo"
                 : "*",
-            element: React.createElement(Component),
+            element: React.createElement(Component, props),
           }),
         ),
       ),
@@ -122,10 +122,20 @@ try {
     c.setQueryData(["destino", 2024], destino);
   });
   assert.match(homeDestino, /Destinação dos empenhos/);
-  assert.match(homeDestino, /PREFEITURA MUNICIPAL DE TESTE/, "outros destinos continuam listando o favorecido");
-  assert.ok(!homeDestino.includes("FULANO DE TAL"), "pessoa física não é identificada pelo nome");
-  assert.match(homeDestino, /identidade não identificável/, "pessoa física aparece só agregada");
   assert.ok(homeDestino.includes('aria-expanded="false"'), "o grupo de destinos expande e colapsa");
+  // Os favorecidos só são renderizados com o grupo expandido (o SSR parte do
+  // estado colapsado), então o conteúdo expandido é verificado renderizando
+  // o componente com os grupos abertos.
+  const destinoAberto = await render(
+    "/src/features/federal-amendments/components/FundingDestinations.tsx",
+    "/?ano=2024",
+    (c) => c.setQueryData(["destino", 2024], destino),
+    { defaultAberto: true },
+  );
+  assert.match(destinoAberto, /PREFEITURA MUNICIPAL DE TESTE/, "outros destinos continuam listando o favorecido");
+  assert.ok(!destinoAberto.includes("FULANO DE TAL"), "pessoa física não é identificada pelo nome");
+  assert.match(destinoAberto, /identidade não identificável/, "pessoa física aparece só agregada");
+  assert.ok(destinoAberto.includes('aria-expanded="true"'), "o grupo aberto marca aria-expanded");
   const zero = await render("/src/pages/Home.tsx", "/?ano=2024", (c) =>
     c.setQueryData(["resumo", "federal", 2024], {
       ...summary,
