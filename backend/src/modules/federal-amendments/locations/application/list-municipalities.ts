@@ -2,6 +2,7 @@ import { paidToDate } from "../../amendments/domain/payments.js";
 import { PB_MULTIPLE_BUCKET, PB_STATE_BUCKET as UF_BUCKET, pbLocalidadeFilter } from "../../amendments/infrastructure/amendment-filters.js";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 import { findMunicipalTransfers } from "./find-municipal-transfers.js";
+import { municipalityKey } from "../territory.js";
 
 // "CAMPINA GRANDE - PB" -> "CAMPINA GRANDE"; "PARAÍBA (UF)" e "MÚLTIPLO"
 // ficam como estao, porque nao sao municipios
@@ -18,10 +19,8 @@ function normalizeBeneficiario(nome: string): string {
   return nome.replace(/^MUNICIPIO D[EOA] /, "");
 }
 
-// chave de agregacao sem acentos, para casar "JOÃO PESSOA" com "JOAO PESSOA"
-function canon(nome: string): string {
-  return nome.normalize("NFD").replace(/[̀-ͯ]/g, "");
-}
+// chave de agregacao normalizada (sem acentos, em maiusculas, sem espacos
+// extras), para casar "JOÃO PESSOA" com "Joao Pessoa" ou "JOAO  PESSOA"
 
 // RF-06: agregado por localidade (municipio ou UF), cruzando quatro fontes:
 // - emenda_alocacao (localidade do gasto declarada na emenda)
@@ -96,11 +95,11 @@ export async function listMunicipalities(ano?: number) {
   const map = new Map<string, Acc>();
   const getAcc = (localidade: string): Acc => {
     const nome = normalizeLocalidade(localidade);
-    const key = canon(nome);
+    const key = municipalityKey(nome);
     let acc = map.get(key);
     if (acc) {
       // prefere o nome acentuado quando as fontes divergem
-      if (acc.localidade !== nome && canon(acc.localidade) === acc.localidade && canon(nome) !== nome) {
+      if (acc.localidade !== nome && municipalityKey(acc.localidade) === acc.localidade && municipalityKey(nome) !== nome) {
         acc.localidade = nome;
       }
       return acc;
