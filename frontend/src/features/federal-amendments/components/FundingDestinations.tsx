@@ -13,7 +13,7 @@ const CORES: Record<string, string> = {
   nao_informado: "bg-slate-300",
 };
 
-type Props = { ano: number } | { codigoEmenda: string };
+type Props = { ano: number; defaultAberto?: boolean } | { codigoEmenda: string; defaultAberto?: boolean };
 
 export default function DestinoDoDinheiro(props: Props) {
   const porEmenda = "codigoEmenda" in props;
@@ -55,14 +55,14 @@ export default function DestinoDoDinheiro(props: Props) {
 
       <div className="mt-5 space-y-3">
         {data.grupos.map((g) => (
-          <Grupo key={g.destino} grupo={g} total={data.valorTotal} />
+          <Grupo key={g.destino} grupo={g} total={data.valorTotal} defaultAberto={props.defaultAberto} />
         ))}
       </div>
 
       <p className="text-xs text-slate-500 mt-5 border-t border-slate-200 pt-3">
         Classificação derivada da natureza jurídica do favorecido, publicada nos arquivos
         abertos da CGU. Não é um campo informado pela fonte: é inferência a partir de quem
-        recebeu cada empenho. A lista mostra os dez maiores favorecidos de cada destino;{" "}
+        recebeu cada empenho. A lista mostra os dez maiores favorecidos de cada destino — exceto pessoas físicas, que não são identificadas individualmente;{" "}
         <a href={api.exportDestinosUrl(porEmenda ? { codigo: props.codigoEmenda } : { ano: props.ano })}>
           exportar todos em CSV
         </a>.
@@ -87,12 +87,14 @@ function Barra({ data }: { data: DestinoResponse }) {
   );
 }
 
-function Grupo({ grupo, total }: { grupo: DestinoResponse["grupos"][number]; total: number }) {
-  const [aberto, setAberto] = useState(false);
+function Grupo({ grupo, total, defaultAberto }: { grupo: DestinoResponse["grupos"][number]; total: number; defaultAberto?: boolean }) {
+  const [aberto, setAberto] = useState(defaultAberto ?? false);
   return (
     <div className="border border-slate-200 rounded-md">
       <button
         onClick={() => setAberto((v) => !v)}
+        aria-expanded={aberto}
+        aria-controls={`destino-${grupo.destino}`}
         className="w-full flex items-start gap-3 p-3 text-left hover:bg-slate-50"
       >
         <span className={`w-3 h-3 rounded-sm mt-1 shrink-0 ${CORES[grupo.destino] ?? "bg-slate-300"}`} />
@@ -115,22 +117,34 @@ function Grupo({ grupo, total }: { grupo: DestinoResponse["grupos"][number]; tot
       </button>
 
       {aberto && (
-        <ul className="border-t border-slate-200 divide-y divide-slate-100">
-          {grupo.favorecidos.map((f) => (
-            <li key={[f.nome, f.municipio, f.uf].join("|")} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
+        <ul id={`destino-${grupo.destino}`} className="border-t border-slate-200 divide-y divide-slate-100">
+          {grupo.destino === "pessoa_fisica" ? (
+            // O nome chega sem máscara do backend (só o CPF é mascarado na
+            // fonte); como no detalhe da emenda, pessoas físicas não são
+            // identificadas individualmente.
+            <li className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
               <span className="text-slate-700">
-                {f.nome}
-                {f.municipio && (
-                  <span className="text-slate-500">
-                    {" "}
-                    · {f.municipio}
-                    {grupo.destino === "privado" && " (endereço do favorecido)"}
-                  </span>
-                )}
+                {formatInt(grupo.documentos)} {grupo.documentos === 1 ? "empenho para pessoa física" : "empenhos para pessoas físicas"} · identidade não identificável (CPF mascarado na fonte)
               </span>
-              <span className="text-slate-900 whitespace-nowrap">{formatBRL(f.valor)}</span>
+              <span className="text-slate-900 whitespace-nowrap">{formatBRL(grupo.valor)}</span>
             </li>
-          ))}
+          ) : (
+            grupo.favorecidos.map((f) => (
+              <li key={[f.nome, f.municipio, f.uf].join("|")} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
+                <span className="text-slate-700">
+                  {f.nome}
+                  {f.municipio && (
+                    <span className="text-slate-500">
+                      {" "}
+                      · {f.municipio}
+                      {grupo.destino === "privado" && " (endereço do favorecido)"}
+                    </span>
+                  )}
+                </span>
+                <span className="text-slate-900 whitespace-nowrap">{formatBRL(f.valor)}</span>
+              </li>
+            ))
+          )}
         </ul>
       )}
     </div>
