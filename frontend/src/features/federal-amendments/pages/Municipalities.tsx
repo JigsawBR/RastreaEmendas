@@ -1,34 +1,50 @@
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
+import type { MunicipiosResponse } from "../api";
 import { formatBRL, formatInt } from "../../../shared/lib/format";
 import MunicipalityMap from "../../territory/MunicipalityMap";
 import { OngoingYearNotice, PageHeading, QueryState } from "../../../shared/components/DesignSystem";
 import { YEARS, readYear } from "../../../shared/lib/years";
+
+type Row = MunicipiosResponse["items"][number];
+// One source per column: they are complementary and must not be summed.
+const orders = {
+  repasseEmpenhado: "Repasses a prefeitura e fundos",
+  valorEmpenhado: "Alocações com localidade",
+  transferegovValor: "Planos especiais",
+  despesaEmpenhado: "Execução mensal",
+  localidade: "Nome do município",
+} as const;
+type Order = keyof typeof orders;
+const PREVIEW = 20;
+const plain = (text: string) => text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const money = (value: number) => (value > 0 ? formatBRL(value) : "—");
 
 export default function Municipios() {
   // The year lives in the URL so that a map view can be linked and reloaded.
   const [search, setSearch] = useSearchParams();
   const ano = readYear(search.get("ano"));
   const setAno = (year: number) => setSearch({ ano: String(year) }, { replace: true });
+  const [order, setOrder] = useState<Order>("repasseEmpenhado");
+  const [term, setTerm] = useState("");
+  const [showAll, setShowAll] = useState(false);
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["municipios", ano],
     queryFn: () => api.municipios(ano),
   });
 
-  // As linhas estadual e "MÚLTIPLO" nao sao municipios e valem ordens de
-  // grandeza mais que qualquer um deles: deixadas na tabela, achatam todas as
-  // barras e passam a impressao de que o dinheiro "sumiu" num lugar sem nome.
+  // The state and "MÚLTIPLO" rows are not municipalities and are orders of
+  // magnitude larger than any of them, so they stay out of the table.
   const estadual = data?.items.find((i) => i.tipo === "estado");
   const multiplo = data?.items.find((i) => i.tipo === "multiplo");
-  const municipios = data?.items.filter((i) => i.tipo === "municipio") ?? [];
-
-  const maxValor = Math.max(
-    ...municipios.map((i) =>
-      Math.max(i.valorEmpenhado, i.despesaEmpenhado, i.transferegovValor),
-    ),
-    1,
-  );
+  const municipios = useMemo(() => {
+    const rows = (data?.items ?? []).filter((i) => i.tipo === "municipio" && plain(i.localidade).includes(plain(term.trim())));
+    return [...rows].sort((a: Row, b: Row) =>
+      order === "localidade" ? a.localidade.localeCompare(b.localidade, "pt-BR") : b[order] - a[order] || a.localidade.localeCompare(b.localidade, "pt-BR"));
+  }, [data, order, term]);
+  const visible = showAll || term.trim() ? municipios : municipios.slice(0, PREVIEW);
 
   return (
     <div className="page-stack">
@@ -46,125 +62,118 @@ export default function Municipios() {
         }
       />
       <OngoingYearNotice year={ano} />
-      <div>
       <MunicipalityMap year={ano} />
-      <h2 className="municipality-table-title">Detalhamento das fontes federais</h2>
-      <QueryState loading={false} error={isError} retry={() => void refetch()} />
-
+      <section className="panel" aria-labelledby="municipality-table-title">
+        <div className="results-header">
+          <div>
+            <h2 id="municipality-table-title">Emendas federais por município</h2>
+            <p className="muted small">
+              {data ? formatInt(municipios.length) + " municípios com algum registro federal em " + ano : "Comparação entre os municípios"}
+              {" · "}cada coluna vem de uma fonte; os valores não devem ser somados.
+            </p>
+          </div>
+          <div className="results-actions">
+            <label className="field inline-field">
+              Filtrar município
+              <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Ex.: Cajazeiras" />
+            </label>
+            <label className="field inline-field">
+              Ordenar por
+              <select value={order} onChange={(e) => setOrder(e.target.value as Order)}>
+                {Object.entries(orders).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            {data && <a className="button secondary" href={api.exportMunicipiosUrl(ano)}>Exportar CSV</a>}
+          </div>
+        </div>
+        <QueryState loading={isLoading} error={isError} retry={() => void refetch()} />
+        {data && (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>MUNICÍPIO</th>
+                  <th><abbr title="Empenhos das emendas do exercício para a prefeitura ou fundos municipais">REPASSES A PREFEITURA E FUNDOS</abbr></th>
+                  <th><abbr title="Alocações em que a CGU informa o município como localidade do gasto">ALOCAÇÕES COM LOCALIDADE</abbr></th>
+                  <th><abbr title="Planos de ação das transferências especiais (Transferegov): valor previsto">PLANOS ESPECIAIS</abbr></th>
+                  <th><abbr title="Despesa mensal dos arquivos abertos, pelo ano do gasto">EXECUÇÃO MENSAL</abbr></th>
+                  <th><span className="sr-only">Consultar</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((m) => (
+                  <tr key={m.localidade}>
+                    <td>{m.localidade}</td>
+                    <td className="amount">
+                      {money(m.repasseEmpenhado)}
+                      {m.emendasRepasse > 0 && <small>{formatInt(m.emendasRepasse)} {m.emendasRepasse === 1 ? "emenda" : "emendas"} · empenhado</small>}
+                    </td>
+                    <td className="amount">
+                      {money(m.valorEmpenhado)}
+                      {m.quantidadeEmendas > 0 && <small>{formatInt(m.quantidadeEmendas)} {m.quantidadeEmendas === 1 ? "emenda" : "emendas"} · pago {money(m.valorPago)}</small>}
+                    </td>
+                    <td className="amount">
+                      {money(m.transferegovValor)}
+                      {m.planosTransferegov > 0 && <small>{formatInt(m.planosTransferegov)} {m.planosTransferegov === 1 ? "plano" : "planos"} · previsto</small>}
+                    </td>
+                    <td className="amount">
+                      {money(m.despesaEmpenhado)}
+                      {m.despesaEmpenhado > 0 && <small>pago {money(m.despesaPago)}</small>}
+                    </td>
+                    <td>
+                      <Link
+                        to={`/emendas?origem=federal&ano=${ano}&municipio=${encodeURIComponent(m.localidade)}`}
+                        aria-label={"Ver as emendas federais de " + m.localidade}
+                      >
+                        Ver emendas →
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {data && municipios.length === 0 && <p className="muted small">Nenhum município corresponde ao filtro.</p>}
+        {data && !term.trim() && municipios.length > PREVIEW && (
+          <div className="filter-actions">
+            <button className="button secondary" onClick={() => setShowAll(!showAll)}>
+              {showAll ? `Mostrar só os ${PREVIEW} primeiros` : `Mostrar os ${formatInt(municipios.length)} municípios`}
+            </button>
+          </div>
+        )}
+        <p className="muted small">
+          Repasses: empenhos cujo favorecido é a prefeitura ou um fundo municipal; é o que dá município às emendas
+          registradas como MÚLTIPLO ou PARAÍBA (UF). Alocações: localidade do gasto declarada na emenda. Planos
+          especiais: transferências da EC 105 no Transferegov, valor previsto. Execução mensal: despesa por município
+          nos arquivos abertos, pelo ano do gasto.
+        </p>
+      </section>
       {estadual && (
-        <div className="bg-sky-50 border border-sky-200 rounded-lg p-4 mb-4">
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className="font-semibold text-sky-900">Destinação federal à Paraíba, sem município definido</h2>
-            <span className="text-lg font-semibold text-sky-900">
-              {formatBRL(estadual.valorEmpenhado)} empenhados
-            </span>
-          </div>
-          <p className="text-sm text-sky-900/80 mt-2">
-            {formatInt(estadual.quantidadeEmendas)} emendas do exercício {ano} têm a
-            localidade registrada como &ldquo;PARAÍBA (UF)&rdquo;, sem destinação
-            municipal explícita neste endpoint.
-            Essa classificação não identifica, sozinha, quem executou a despesa ou
-            quais cidades foram atendidas. Consulte os documentos de cada emenda.
+        <div className="notice">
+          <strong className="notice-title">
+            Sem município definido: {formatBRL(estadual.valorEmpenhado)} empenhados em{" "}
+            {formatInt(estadual.quantidadeEmendas)} emendas
+          </strong>
+          <p>
+            A localidade dessas emendas de {ano} é &ldquo;PARAÍBA (UF)&rdquo;. Essa classificação não diz, sozinha, quem
+            executou a despesa nem quais cidades foram atendidas; os favorecidos estão nos documentos de cada emenda.
           </p>
         </div>
       )}
-
       {multiplo && multiplo.quantidadeEmendas > 0 && (
-        <div className="bg-sky-50 border border-sky-200 rounded-lg p-4 mb-4">
-          <div className="flex items-baseline justify-between gap-4 flex-wrap">
-            <h2 className="font-semibold text-sky-900">Repartida entre vários municípios da Paraíba</h2>
-            <span className="text-lg font-semibold text-sky-900">
-              {formatBRL(multiplo.valorEmpenhado)} empenhados
-            </span>
-          </div>
-          <p className="text-sm text-sky-900/80 mt-2">
-            {formatInt(multiplo.quantidadeEmendas)} emendas do exercício {ano} têm a
-            localidade registrada como &ldquo;MÚLTIPLO&rdquo;. O arquivo aberto da CGU
-            confirma que todo o valor foi aplicado na Paraíba, mas não diz em quais
-            municípios. No detalhe de cada emenda, eles aparecem pelas prefeituras e
-            fundos municipais que receberam os empenhos.
+        <div className="notice">
+          <strong className="notice-title">
+            Repartidas entre vários municípios da Paraíba: {formatBRL(multiplo.valorEmpenhado)} empenhados em{" "}
+            {formatInt(multiplo.quantidadeEmendas)} emendas
+          </strong>
+          <p>
+            A localidade dessas emendas de {ano} é &ldquo;MÚLTIPLO&rdquo;. O arquivo aberto da CGU confirma que todo o
+            valor foi aplicado na Paraíba, mas não nomeia os municípios: eles aparecem na coluna de repasses, pelas
+            prefeituras e fundos municipais que receberam os empenhos.
           </p>
         </div>
       )}
-
-      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead className="bg-slate-50 text-slate-600 text-left">
-            <tr className="text-[10px] uppercase tracking-wide">
-              <th className="px-3 pt-2"></th>
-              <th colSpan={3} className="px-3 pt-2 border-l border-slate-200">Emendas (localidade do gasto)</th>
-              <th colSpan={3} className="px-3 pt-2 border-l border-slate-200">Despesa mensal (execucao)</th>
-              <th colSpan={2} className="px-3 pt-2 border-l border-slate-200">Transf. especiais (Transferegov)</th>
-              <th className="px-3 pt-2"></th>
-            </tr>
-            <tr>
-              <th className="px-3 py-2 font-medium">Localidade</th>
-              <th className="px-3 py-2 font-medium text-right border-l border-slate-200">Emendas</th>
-              <th className="px-3 py-2 font-medium text-right">Empenhado</th>
-              <th className="px-3 py-2 font-medium text-right">Pago</th>
-              <th className="px-3 py-2 font-medium text-right border-l border-slate-200">Autores</th>
-              <th className="px-3 py-2 font-medium text-right">Empenhado</th>
-              <th className="px-3 py-2 font-medium text-right">Pago</th>
-              <th className="px-3 py-2 font-medium text-right border-l border-slate-200">Planos</th>
-              <th className="px-3 py-2 font-medium text-right">Valor</th>
-              <th className="px-3 py-2 font-medium w-28">Volume</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && (
-              <tr><td colSpan={10} className="px-3 py-8 text-center text-slate-500">Carregando...</td></tr>
-            )}
-            {municipios.map((m) => (
-              <tr key={m.localidade} className="border-t border-slate-100">
-                <td className="px-3 py-2 whitespace-nowrap">{m.localidade}</td>
-                <td className="px-3 py-2 text-right border-l border-slate-100">
-                  {m.quantidadeEmendas > 0 ? formatInt(m.quantidadeEmendas) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  {m.valorEmpenhado > 0 ? formatBRL(m.valorEmpenhado) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  {m.valorPago > 0 ? formatBRL(m.valorPago) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right border-l border-slate-100">
-                  {m.autoresDespesa > 0 ? formatInt(m.autoresDespesa) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  {m.despesaEmpenhado > 0 ? formatBRL(m.despesaEmpenhado) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  {m.despesaPago > 0 ? formatBRL(m.despesaPago) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right border-l border-slate-100">
-                  {m.planosTransferegov > 0 ? formatInt(m.planosTransferegov) : "—"}
-                </td>
-                <td className="px-3 py-2 text-right whitespace-nowrap">
-                  {m.transferegovValor > 0 ? formatBRL(m.transferegovValor) : "—"}
-                </td>
-                <td className="px-3 py-2">
-                  <div className="h-2 bg-slate-100 rounded">
-                    <div
-                      className="h-2 bg-emerald-500 rounded"
-                      style={{
-                        width: `${(Math.max(m.valorEmpenhado, m.despesaEmpenhado, m.transferegovValor) / maxValor) * 100}%`,
-                      }}
-                    />
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <p className="text-xs text-slate-500 mt-3">
-        "Emendas" agrega as alocações declaradas nas emendas (localidade do gasto).
-        "Despesa mensal" agrega a execução orçamentária por município.
-        "Transf. especiais" agrega os planos de ação do Transferegov (EC 105),
-        cujo beneficiário é sempre explícito. As fontes são complementares e não
-        devem ser somadas.
-      </p>
-      </div>
     </div>
   );
 }

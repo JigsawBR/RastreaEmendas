@@ -3,7 +3,7 @@ import { get } from "../../shared/api/http";
 export interface MunicipalityMapItem {
   codigoIbge: string;
   municipio: string;
-  federal: { comRecursos: boolean; emendas: number; empenhado: number; pago: number; planos: number; valorPlanos: number; despesaEmpenhado: number; despesaPago: number };
+  federal: { comRecursos: boolean; emendas: number; empenhado: number; pago: number; planos: number; valorPlanos: number; despesaEmpenhado: number; despesaPago: number; emendasRepasse: number; repasseEmpenhado: number };
   estadual: { quantidade: number; valorTransferido: number; emendas: { ano: number; numero: string; fontes: string[] }[] };
 }
 export interface MunicipalityMapResponse {

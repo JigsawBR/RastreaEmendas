@@ -18,6 +18,8 @@ export type StateSummary = StateTotals & {
   valorDestinado: number | null;
   taxaExecucao: number | null;
   porFuncao: FunctionTotal[];
+  porOrgao: { orgao: string; codigoOrgao: string | null; empenhado: number | null; pago: number | null }[];
+  porParlamentar: { parlamentar: string; emendas: number; empenhado: number | null; pago: number | null }[];
   destinos: {
     emendasComMunicipioBeneficiado: number;
     porDestino: { destino: string; rotulo: string; emendas: number; valorEmpenhadoLiquido: number }[];

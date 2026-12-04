@@ -61,7 +61,8 @@ function rotular(destino: string | null) {
 
 // Agrupa os empenhos por destino. O empenho e o estagio certo aqui: e nele que
 // o favorecido aparece, e liquidacao e pagamento apenas o repetem.
-export async function listFundingDestinations(where: { codigo_emenda?: string; ano?: number }) {
+// `top` limits the recipients listed per group; the export asks for all of them.
+export async function listFundingDestinations(where: { codigo_emenda?: string; ano?: number }, top = 10) {
   const documentos = await prisma.documento_despesa.findMany({
     where: {
       estagio: "Empenho",
@@ -78,7 +79,7 @@ export async function listFundingDestinations(where: { codigo_emenda?: string; a
   });
 
   const grupos = new Map<string, Grupo>();
-  const porFavorecido = new Map<string, Map<string, Omit<Favorecido, "nome">>>();
+  const porFavorecido = new Map<string, Map<string, Favorecido>>();
 
   for (const d of documentos) {
     const chave = d.destino_recurso ?? "nao_informado";
@@ -99,22 +100,25 @@ export async function listFundingDestinations(where: { codigo_emenda?: string; a
     const nome = d.nome_favorecido ?? "Não informado";
     const favs = porFavorecido.get(chave) ?? new Map();
     const uf = d.uf_favorecido?.trim().toUpperCase() || null;
-    const fav = favs.get(nome) ?? {
+    // Many recipients share a generic name ("FUNDO MUNICIPAL DE SAUDE"); the
+    // municipality is part of who they are, or one city would get them all.
+    const identidade = [nome, d.municipio_favorecido ?? "", uf ?? ""].join("|");
+    const fav = favs.get(identidade) ?? {
+      nome,
       municipio: d.municipio_favorecido,
       uf,
       codigoIbge: uf === "PB" && d.municipio_favorecido ? findMunicipalityCode(d.municipio_favorecido) ?? null : null,
       valor: 0,
     };
     fav.valor += Number(d.valor_documento ?? 0);
-    favs.set(nome, fav);
+    favs.set(identidade, fav);
     porFavorecido.set(chave, favs);
   }
 
   for (const [chave, grupo] of grupos) {
-    grupo.favorecidos = Array.from(porFavorecido.get(chave) ?? [])
-      .map(([nome, f]) => ({ nome, ...f }))
+    grupo.favorecidos = Array.from(porFavorecido.get(chave)?.values() ?? [])
       .sort((a, b) => b.valor - a.valor)
-      .slice(0, 10);
+      .slice(0, top);
   }
 
   return Array.from(grupos.values()).sort((a, b) => b.valor - a.valor);

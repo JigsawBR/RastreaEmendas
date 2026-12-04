@@ -4,67 +4,56 @@ import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 export const organizationsRouter = Router();
 
 // GET /orgaos?ano=
-// Agrega despesa_mensal (que tem UF=PB, nome_autor_emenda != "SEM EMENDA")
-// por orgao superior e por orgao subordinado. Fonte com nome de pasta.
+// Empenhos das emendas do exercicio agrupados pelo orgao da unidade gestora
+// que os emitiu (os 6 primeiros digitos do documento). Mesma base de "para onde
+// foi o dinheiro" e do filtro por orgao da consulta, entao os numeros conversam.
 organizationsRouter.get("/", async (req, res) => {
-  const ano = req.query.ano ? String(req.query.ano) : undefined;
+  const ano = req.query.ano ? Number(req.query.ano) : undefined;
 
-  const despesas = await prisma.despesa_mensal.findMany({
-    where: {
-      uf: "PB",
-      ...(ano ? { ano_mes: { startsWith: `${ano}/` } } : {}),
-    },
-    select: {
-      codigo_orgao_superior: true,
-      nome_orgao_superior: true,
-      codigo_orgao: true,
-      nome_orgao: true,
-      valor_empenhado: true,
-      valor_liquidado: true,
-      valor_pago: true,
-    },
+  const documentos = await prisma.documento_despesa.findMany({
+    where: { estagio: "Empenho", ...(ano ? { emenda: { ano } } : {}) },
+    select: { orgao_executor: true, codigo_emenda: true, valor_documento: true },
   });
+  const codigos = [...new Set(documentos.flatMap((d) => (d.orgao_executor ? [d.orgao_executor] : [])))];
+  const unidades = codigos.length
+    ? await prisma.unidade_gestora.findMany({
+        where: { codigo: { in: codigos } },
+        select: { codigo: true, codigo_orgao: true, nome_orgao: true, nome: true },
+      })
+    : [];
+  const porCodigo = new Map(unidades.map((u) => [u.codigo, u]));
 
   type Agg = {
-    codigo: string | null;
-    nome: string;
+    codigoOrgao: string | null;
+    nomeOrgao: string;
+    emendas: Set<string>;
+    documentos: number;
+    documentosSemValor: number;
     valorEmpenhado: number;
-    valorLiquidado: number;
-    valorPago: number;
   };
-
-  const superior = new Map<string, Agg>();
-  const subordinado = new Map<string, Agg>();
-
-  for (const d of despesas) {
-    const supKey = d.nome_orgao_superior ?? "Nao classificado";
-    const sup = superior.get(supKey) ?? {
-      codigo: d.codigo_orgao_superior,
-      nome: supKey,
-      valorEmpenhado: 0, valorLiquidado: 0, valorPago: 0,
+  const orgaos = new Map<string, Agg>();
+  for (const d of documentos) {
+    const unidade = d.orgao_executor ? porCodigo.get(d.orgao_executor) : undefined;
+    const nome = unidade?.nome_orgao ?? unidade?.nome ?? "Órgão não identificado";
+    const acc = orgaos.get(nome) ?? {
+      codigoOrgao: unidade?.codigo_orgao ?? null,
+      nomeOrgao: nome,
+      emendas: new Set<string>(),
+      documentos: 0,
+      documentosSemValor: 0,
+      valorEmpenhado: 0,
     };
-    sup.valorEmpenhado += Number(d.valor_empenhado ?? 0);
-    sup.valorLiquidado += Number(d.valor_liquidado ?? 0);
-    sup.valorPago += Number(d.valor_pago ?? 0);
-    superior.set(supKey, sup);
-
-    const subKey = d.nome_orgao ?? "Nao classificado";
-    const sub = subordinado.get(subKey) ?? {
-      codigo: d.codigo_orgao,
-      nome: subKey,
-      valorEmpenhado: 0, valorLiquidado: 0, valorPago: 0,
-    };
-    sub.valorEmpenhado += Number(d.valor_empenhado ?? 0);
-    sub.valorLiquidado += Number(d.valor_liquidado ?? 0);
-    sub.valorPago += Number(d.valor_pago ?? 0);
-    subordinado.set(subKey, sub);
+    acc.emendas.add(d.codigo_emenda);
+    acc.documentos += 1;
+    if (d.valor_documento == null) acc.documentosSemValor += 1;
+    acc.valorEmpenhado += Number(d.valor_documento ?? 0);
+    orgaos.set(nome, acc);
   }
-
-  const sortDesc = (a: Agg, b: Agg) => b.valorEmpenhado - a.valorEmpenhado;
 
   res.json({
     ano: ano ?? null,
-    orgaosSuperiores: Array.from(superior.values()).sort(sortDesc),
-    orgaosSubordinados: Array.from(subordinado.values()).sort(sortDesc),
+    items: Array.from(orgaos.values())
+      .map((o) => ({ ...o, emendas: o.emendas.size }))
+      .sort((a, b) => b.valorEmpenhado - a.valorEmpenhado),
   });
 });

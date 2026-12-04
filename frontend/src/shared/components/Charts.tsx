@@ -1,12 +1,14 @@
+import { Link } from "react-router-dom";
 import { formatBRL, formatBRLCompact, formatPct } from "../lib/format";
 
 /**
  * Horizontal bars for one series (one color for every bar: the categories have
  * no order, so a value ramp would only repeat the bar length). The label and the
- * value are always visible text, so the tooltip never gates a value.
+ * value are always visible text, so the tooltip never gates a value. A row with
+ * `to` links its label to the records behind the bar.
  */
 export function BarList({ rows, caption }: {
-  rows: { label: string; value: number | null; detail?: string }[];
+  rows: { label: string; value: number | null; detail?: string; to?: string }[];
   caption: string;
 }) {
   const max = Math.max(...rows.map((row) => row.value ?? 0), 0);
@@ -18,7 +20,7 @@ export function BarList({ rows, caption }: {
         return (
           <li key={row.label} title={`${row.label}: ${row.value === null ? "não informado" : formatBRL(row.value)}${row.detail ? " · " + row.detail : ""}`}>
             <div className="bar-list-head">
-              <span>{row.label}</span>
+              {row.to ? <Link to={row.to}>{row.label}</Link> : <span>{row.label}</span>}
               <strong>{value}</strong>
             </div>
             <div className="bar-list-track" aria-hidden="true">

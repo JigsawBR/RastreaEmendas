@@ -252,7 +252,14 @@ export default function EmendaDetail() {
           })}
         </div>
         <div className="documents" id="phase-documents">
-          <h3>Documentos de {selected.toLocaleLowerCase("pt-BR")}</h3>
+          <div className="results-header">
+            <h3>Documentos de {selected.toLocaleLowerCase("pt-BR")}</h3>
+            {!!chain.data?.totalDocumentos && (
+              <a className="button secondary" href={api.exportDocumentosUrl(codigo)}>
+                Exportar documentos (CSV)
+              </a>
+            )}
+          </div>
           {stage && stage.quantidade === 0 && (
             <p className="muted small">
               Nenhum documento desta fase foi encontrado na base carregada. Isso
@@ -398,6 +405,11 @@ export default function EmendaDetail() {
                 </Badge>
               ))}
             </div>
+            <p className="muted small">
+              Função vem da alocação e órgão executor, do código do documento:
+              os dois estão presentes sempre que a emenda tem algum documento.
+              O que diferencia as emendas são as três fases.
+            </p>
             <p className="muted small">
               Completude não certifica regularidade, entrega do serviço ou
               conciliação dos valores.

@@ -106,9 +106,10 @@ export default function MunicipalityMap({ year }: { year: number }) {
               {selected.federal.comRecursos ? <>
                 <p>{selected.federal.emendas} {selected.federal.emendas === 1 ? "emenda com localidade explícita" : "emendas com localidade explícita"}</p>
                 <dl><div><dt>Empenhado nas alocações</dt><dd>{formatBRL(selected.federal.empenhado)}</dd></div><div><dt>Pago nas alocações</dt><dd>{formatBRL(selected.federal.pago)}</dd></div></dl>
+                {selected.federal.repasseEmpenhado > 0 && <p>{selected.federal.emendasRepasse} {selected.federal.emendasRepasse === 1 ? "emenda empenhou" : "emendas empenharam"} {formatBRL(selected.federal.repasseEmpenhado)} para a prefeitura ou fundos municipais</p>}
                 {selected.federal.planos > 0 && <p>{selected.federal.planos} planos especiais · {formatBRL(selected.federal.valorPlanos)} previstos nos planos</p>}
                 {(selected.federal.despesaEmpenhado !== 0 || selected.federal.despesaPago !== 0) && <p className="small">Execução mensal no ano: {formatBRL(selected.federal.despesaEmpenhado)} empenhados · {formatBRL(selected.federal.despesaPago)} pagos. Recorte por ano do gasto.</p>}
-                <Link to={`/emendas?origem=federal&ano=${year}&municipio=${encodeURIComponent(selected.municipio)}`}>Consultar emendas por localidade →</Link>
+                <Link to={`/emendas?origem=federal&ano=${year}&municipio=${encodeURIComponent(selected.municipio)}`}>Consultar emendas federais do município →</Link>
               </> : <p className="muted small">Nenhum valor federal positivo identificado nas fontes carregadas deste exercício.</p>}
             </div>
             <div className="map-origin-card"><h4><i className="map-swatch map-state" aria-hidden="true" /> Emendas estaduais</h4>

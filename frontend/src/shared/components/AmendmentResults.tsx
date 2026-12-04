@@ -10,8 +10,11 @@ function amendmentLabel(e: AmendmentItem) {
   const number = e.numeroEmenda ?? e.codigoEmenda;
   return number.includes("/") ? number : number + " / " + e.ano;
 }
+const criterionLabels: Record<string, string> = {
+  empenho: "empenho", liquidacao: "liquidação", pagamento: "pagamento", funcao: "função", orgao_executor: "órgão",
+};
 function Completeness({ e }: { e: AmendmentItem }) {
-  const { atendidos, total } = e.rastreabilidade;
+  const { atendidos, total, ausentes = [] } = e.rastreabilidade;
   if (atendidos === null)
     return (
       <span className="muted small" title="Documentos de despesa não importados para este exercício">
@@ -19,11 +22,22 @@ function Completeness({ e }: { e: AmendmentItem }) {
       </span>
     );
   return (
-    <Badge warning={atendidos < total}>
-      {atendidos}/{total}
-      <span className="sr-only"> critérios do RF-08 presentes</span>
-    </Badge>
+    <>
+      <Badge warning={atendidos < total}>
+        {atendidos}/{total}
+        <span className="sr-only"> critérios do RF-08 presentes</span>
+      </Badge>
+      {ausentes.length > 0 && (
+        <small className="completeness-missing">
+          Falta: {ausentes.map((name) => criterionLabels[name] ?? name).join(", ")}
+        </small>
+      )}
+    </>
   );
+}
+// With a municipality filter, the locality may be only "MÚLTIPLO": say what reached the city.
+function transferNote(e: AmendmentItem) {
+  return e.repasseMunicipio ? "Empenhado para a prefeitura ou fundos do município: " + formatBRL(e.repasseMunicipio) : null;
 }
 function amountCell(e: AmendmentItem, phase: "empenhado" | "pago") {
   const value = phase === "empenhado" ? e.valorEmpenhado : e.valorPago;
@@ -58,7 +72,7 @@ export default function AmendmentResults({
               <th>EMPENHADO</th>
               <th>PAGO</th>
               <th>
-                <abbr title="Critérios do RF-08 presentes: empenho, liquidação, pagamento, função e órgão">
+                <abbr title="Critérios do RF-08 presentes: empenho, liquidação, pagamento, função e órgão. Função e órgão acompanham qualquer documento; o que varia são as três fases.">
                   COMPLETUDE
                 </abbr>
               </th>
@@ -77,6 +91,7 @@ export default function AmendmentResults({
                 <td>{e.nomeAutor ?? "Não informado"}</td>
                 <td>
                   {strategy.destination(e)}
+                  {transferNote(e) && <small>{transferNote(e)}</small>}
                   <small>{e.funcoes.join(", ")}</small>
                 </td>
                 <td>{amountCell(e, "empenhado")}</td>
@@ -104,6 +119,7 @@ export default function AmendmentResults({
             <h3>Emenda {amendmentLabel(e)}</h3>
             <p>{e.nomeAutor ?? "Parlamentar não informado"}</p>
             <p className="muted">{strategy.destination(e)}</p>
+            {transferNote(e) && <p className="muted small">{transferNote(e)}</p>}
             <p className="muted small">{e.funcoes.join(", ")}</p>
             <dl>
               <div>

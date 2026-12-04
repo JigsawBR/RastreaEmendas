@@ -9,6 +9,11 @@ export const indicators: Record<string, Indicator> = {
     value: (item) => item.estadual.valorTransferido,
     note: "Empenho líquido das notas de transferência à prefeitura ou a fundo municipal (CODATA). Recursos a entidades sediadas na cidade não entram.",
   },
+  repasses: {
+    label: "Federal · repasses a prefeituras e fundos", unit: "empenhados", ramp: "federal",
+    value: (item) => item.federal.repasseEmpenhado,
+    note: "Empenhos das emendas do exercício cujo favorecido é a prefeitura ou um fundo municipal. Alcança as emendas registradas como MÚLTIPLO ou PARAÍBA (UF). Compras de fornecedores e repasses a entidades privadas não entram: a sede delas não indica a cidade beneficiada.",
+  },
   planos: {
     label: "Federal · planos especiais (previsto)", unit: "previstos", ramp: "federal",
     value: (item) => item.federal.valorPlanos,

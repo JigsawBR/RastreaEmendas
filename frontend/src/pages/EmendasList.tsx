@@ -206,7 +206,9 @@ export default function EmendasList() {
           " Fonte: CODATA. O beneficiário não é tratado como município. Os totais refletem as linhas de execução que correspondem aos filtros; o detalhe mostra a execução completa da emenda."}
         {source === "federal" && (
           <>
-            {" "}Emendas aplicadas em vários estados, como as de comissão, ficam fora desta lista.{" "}
+            {" "}O filtro por município traz as emendas que a CGU localiza na cidade e as que empenharam recursos
+            para a prefeitura ou fundos municipais dela; os valores da linha são os da emenda inteira.
+            Emendas aplicadas em vários estados, como as de comissão, ficam fora desta lista.{" "}
             <Link to={"/emendas-nacionais" + (draft.ano ? "?ano=" + draft.ano : "")}>
               Ver as emendas nacionais com recurso na Paraíba →
             </Link>

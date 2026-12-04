@@ -69,10 +69,19 @@ function criteriaFor(rows: StateExecution[], mapped: ReturnType<typeof mapDocume
   return { confirmed, positive, organs, criteria };
 }
 
+// Criterion names shared with the federal listing, so one vocabulary reaches the interface.
+const criterionNames: Record<string, string> = {
+  commitment: "empenho", liquidation: "liquidacao", payment: "pagamento", function: "funcao", organization: "orgao_executor",
+};
+
 /** RF-08 summary for listings; same criteria as the detail. Not assessable without imported documents. */
 export function stateTraceability(rows: StateExecution[], documents: StateDocument[] = [], imports: StateImport[] = []) {
   const { criteria } = criteriaFor(rows, mapDocuments(documents));
-  return { atendidos: imports.length ? criteria.filter(c => c.presente).length : null, total: criteria.length };
+  return {
+    atendidos: imports.length ? criteria.filter(c => c.presente).length : null,
+    total: criteria.length,
+    ausentes: imports.length ? criteria.filter(c => !c.presente).map(c => criterionNames[c.codigo]) : [],
+  };
 }
 
 export function buildStateTrail(listing: StateListing, rows: StateExecution[], documents: StateDocument[] = [], imports: StateImport[] = [], destinations: StateDestination[] = []) {

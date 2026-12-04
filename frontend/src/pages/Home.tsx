@@ -42,6 +42,18 @@ function functionRows(rows: FunctionTotal[]) {
   }));
 }
 
+type Ranked = { label: string; value: number | null; detail?: string; to?: string };
+// Same folding for the rankings by executing body and by parliamentarian.
+function topRows(rows: Ranked[], rest: string): Ranked[] {
+  const head = rows.slice(0, TOP_FUNCTIONS);
+  const tail = rows.slice(TOP_FUNCTIONS);
+  if (!tail.length) return head;
+  const known = tail.filter((row) => row.value !== null);
+  return [...head, { label: `Demais ${rest} (${tail.length})`, value: known.length ? known.reduce((sum, row) => sum + (row.value ?? 0), 0) : null }];
+}
+const amendments = (count: number) => formatInt(count) + (count === 1 ? " emenda" : " emendas");
+const paid = (value: number | null) => (value === null ? "pago não informado" : "pago " + formatBRLCompact(value));
+
 // Tones mean the same in both origins: 1 municipality, 2 private, 3 public
 // body applying it directly, 0 everything else.
 const federalTones: Record<string, [ShareSegment["tone"], string]> = {
@@ -93,6 +105,16 @@ export default function Home() {
     queryFn: () => api.destino(year),
     enabled: source === "federal",
   });
+  const organs = useQuery({
+    queryKey: ["orgaos", year],
+    queryFn: () => api.orgaos(year),
+    enabled: source === "federal",
+  });
+  const authors = useQuery({
+    queryKey: ["parlamentares", year],
+    queryFn: () => api.parlamentares(year),
+    enabled: source === "federal",
+  });
   const national = useQuery({
     queryKey: ["emendas-nacionais", year],
     queryFn: () => api.nacionais(year),
@@ -109,6 +131,24 @@ export default function Home() {
   const segments = stateSummary
     ? toSegments(stateSummary.destinos.porDestino.map((d) => ({ key: d.destino, value: d.valorEmpenhadoLiquido })), stateTones)
     : toSegments((destination.data?.grupos ?? []).map((g) => ({ key: g.destino, value: g.valor })), federalTones);
+  // Each name links to the query filtered by it; rows the filter could not find again have no link.
+  const filtered = (field: "orgao" | "parlamentar", value: string) =>
+    `/emendas?origem=${source}&ano=${year}&${field}=${encodeURIComponent(value)}`;
+  const organRows: Ranked[] = stateSummary
+    ? stateSummary.porOrgao.map((o) => ({ label: o.orgao, value: o.empenhado, detail: paid(o.pago), to: filtered("orgao", o.codigoOrgao ?? o.orgao) }))
+    : (organs.data?.items ?? []).map((o) => ({
+        label: o.nomeOrgao, value: o.valorEmpenhado, detail: amendments(o.emendas),
+        to: o.codigoOrgao ? filtered("orgao", o.nomeOrgao) : undefined,
+      }));
+  const authorRows: Ranked[] = stateSummary
+    ? stateSummary.porParlamentar.map((p) => ({
+        label: p.parlamentar, value: p.empenhado, detail: amendments(p.emendas) + " · " + paid(p.pago),
+        to: p.parlamentar === "Não informado" ? undefined : filtered("parlamentar", p.parlamentar),
+      }))
+    : (authors.data?.items ?? []).map((p) => ({
+        label: p.nomeAutor, value: p.valorEmpenhado, detail: amendments(p.quantidadeEmendas) + " · " + paid(p.valorPago),
+        to: p.nomeAutor === "Sem autor" ? undefined : filtered("parlamentar", p.nomeAutor),
+      }));
   const partial = (field: "empenhado" | "liquidado" | "pago") =>
     !!(stateSummary?.valoresAusentes[field] || stateSummary?.emendasSemExecucao);
   return (
@@ -196,8 +236,27 @@ export default function Home() {
             </section>
             <section className="panel">
               <h2>No mapa</h2>
-              <p className="panel-subtitle">{source === "estadual" ? "Valor transferido a cada município" : "Valor previsto nos planos especiais por município"}</p>
-              <MiniMap year={year} indicator={source === "estadual" ? "estadual" : "planos"} />
+              <p className="panel-subtitle">{source === "estadual" ? "Valor transferido a cada município" : "Valor empenhado para a prefeitura e os fundos de cada município"}</p>
+              <MiniMap year={year} indicator={source === "estadual" ? "estadual" : "repasses"} />
+            </section>
+          </div>
+          <div className="dashboard-grid">
+            <section className="panel">
+              <h2>Por órgão executor</h2>
+              <p className="panel-subtitle">
+                {stateSummary ? "Valor empenhado por órgão do Estado que executa as emendas" : "Valor dos empenhos por órgão federal que os emitiu"}
+              </p>
+              {organRows.length > 0
+                ? <BarList caption={`Valor empenhado por órgão executor em ${year}`} rows={topRows(organRows, "órgãos")} />
+                : <p className="muted small">{organs.isLoading ? "Carregando…" : "Sem órgão executor identificado neste exercício."}</p>}
+              {federalSummary && <p className="muted small">Base: documentos de empenho, como em &ldquo;Para onde foi o dinheiro&rdquo;.</p>}
+            </section>
+            <section className="panel">
+              <h2>Por parlamentar</h2>
+              <p className="panel-subtitle">Valor empenhado nas emendas de cada autor</p>
+              {authorRows.length > 0
+                ? <BarList caption={`Valor empenhado por parlamentar em ${year}`} rows={topRows(authorRows, "autores")} />
+                : <p className="muted small">{authors.isLoading ? "Carregando…" : "Sem autor identificado neste exercício."}</p>}
             </section>
           </div>
         </>

@@ -28,7 +28,7 @@ export interface AmendmentSourceStrategy {
   id: AmendmentSource;
   label: string;
   destinationLabel: string;
-  /** `municipalities` offers the official IBGE names, required by the source. */
+  /** `municipalities` offers the official IBGE names (required by the state source, exact match in the federal one). */
   fields: readonly { key: FilterKey; label: string; placeholder: string; suggestions?: "municipalities" }[];
   params(
     filters: SearchFilters,
@@ -69,7 +69,8 @@ const strategies: Record<AmendmentSource, AmendmentSourceStrategy> = {
       {
         key: "municipio",
         label: "Município",
-        placeholder: "Nome da localidade",
+        placeholder: "Ex.: Cajazeiras",
+        suggestions: "municipalities",
       },
       ...sharedFields,
       {

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
 import { sortAmendments } from "../../../../shared/ordering/amendment-order.js";
 import type { AmendmentOrder } from "../../../../shared/ordering/amendment-order.js";
@@ -27,6 +28,18 @@ async function traceabilityByAmendment(codes: string[]) {
   )]));
 }
 
+// With a municipality filter: what each amendment committed to that city hall
+// or municipal fund, since its locality may be just "MÚLTIPLO".
+async function municipalTransfers(codes: string[], transfers: Prisma.documento_despesaWhereInput | undefined) {
+  if (!transfers || !codes.length) return undefined;
+  const rows = await prisma.documento_despesa.groupBy({
+    by: ["codigo_emenda"],
+    where: { ...transfers, codigo_emenda: { in: codes } },
+    _sum: { valor_documento: true },
+  });
+  return new Map(rows.map((row) => [row.codigo_emenda, Number(row._sum.valor_documento ?? 0)]));
+}
+
 export async function listAmendments(
   filters: AmendmentFilters,
   order: AmendmentOrder,
@@ -35,8 +48,12 @@ export async function listAmendments(
   // Value and completeness orders need every match; the federal base is small
   // (hundreds of amendments), so they are sorted in memory and then paginated.
   const inMemory = order !== "recentes";
-  const { total, rows } = await findAmendments(filters, inMemory ? undefined : pagination);
-  const traceability = await traceabilityByAmendment(rows.map((row) => row.codigo_emenda));
+  const { total, rows, transfers } = await findAmendments(filters, inMemory ? undefined : pagination);
+  const codes = rows.map((row) => row.codigo_emenda);
+  const [traceability, transferred] = await Promise.all([
+    traceabilityByAmendment(codes),
+    municipalTransfers(codes, transfers),
+  ]);
   const items = rows.map((emenda) => {
     let empenhado = 0;
     let liquidado = 0;
@@ -63,7 +80,12 @@ export async function listAmendments(
       valorEmpenhado: empenhado,
       valorLiquidado: liquidado,
       valorPago: pago,
-      rastreabilidade: { atendidos: trace?.atendidos ?? 0, total: trace?.total ?? 5 },
+      rastreabilidade: {
+        atendidos: trace?.atendidos ?? 0,
+        total: trace?.total ?? 5,
+        ausentes: trace?.criterios.filter((criterio) => !criterio.atendido).map((criterio) => criterio.nome) ?? [],
+      },
+      ...(transferred ? { repasseMunicipio: transferred.get(emenda.codigo_emenda) ?? 0 } : {}),
     };
   });
   const sorted = sortAmendments(items, order);

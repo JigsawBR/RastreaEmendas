@@ -62,7 +62,10 @@ export default function DestinoDoDinheiro(props: Props) {
       <p className="text-xs text-slate-500 mt-5 border-t border-slate-200 pt-3">
         Classificação derivada da natureza jurídica do favorecido, publicada nos arquivos
         abertos da CGU. Não é um campo informado pela fonte: é inferência a partir de quem
-        recebeu cada empenho.
+        recebeu cada empenho. A lista mostra os dez maiores favorecidos de cada destino;{" "}
+        <a href={api.exportDestinosUrl(porEmenda ? { codigo: props.codigoEmenda } : { ano: props.ano })}>
+          exportar todos em CSV
+        </a>.
       </p>
     </section>
   );
@@ -114,7 +117,7 @@ function Grupo({ grupo, total }: { grupo: DestinoResponse["grupos"][number]; tot
       {aberto && (
         <ul className="border-t border-slate-200 divide-y divide-slate-100">
           {grupo.favorecidos.map((f) => (
-            <li key={f.nome} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
+            <li key={[f.nome, f.municipio, f.uf].join("|")} className="flex items-baseline justify-between gap-3 px-3 py-2 text-sm">
               <span className="text-slate-700">
                 {f.nome}
                 {f.municipio && (

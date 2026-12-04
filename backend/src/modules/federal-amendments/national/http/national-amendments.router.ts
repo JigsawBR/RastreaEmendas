@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
-import { describeNationalAmendment, describeRecipients, type NationalRecipient } from "../domain/national-amendment.js";
+import { describeNationalAmendment, describeRecipients } from "../domain/national-amendment.js";
+import { listNationalAmendments } from "../application/list-national-amendments.js";
 
 export const nationalAmendmentsRouter = Router();
 
@@ -9,18 +10,7 @@ export const nationalAmendmentsRouter = Router();
 // inflate the Paraíba totals if added to them.
 nationalAmendmentsRouter.get("/", async (req, res) => {
   const ano = req.query.ano ? Number(req.query.ano) : undefined;
-  const where = ano ? { ano } : {};
-  const [amendments, recipients] = await Promise.all([
-    prisma.emenda_nacional.findMany({ where }),
-    prisma.emenda_nacional_destino.findMany({ where }),
-  ]);
-  const byAmendment = new Map<string, NationalRecipient[]>();
-  for (const recipient of recipients) {
-    byAmendment.set(recipient.codigo_emenda, [...(byAmendment.get(recipient.codigo_emenda) ?? []), recipient]);
-  }
-  const items = amendments
-    .map((amendment) => describeNationalAmendment(amendment, byAmendment.get(amendment.codigo_emenda) ?? []))
-    .sort((a, b) => b.recebidoEntes - a.recebidoEntes || b.recebidoPrivados - a.recebidoPrivados);
+  const { items } = await listNationalAmendments(ano);
   res.json({
     ano: ano ?? null,
     totalEmendas: items.length,

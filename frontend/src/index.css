@@ -1148,7 +1148,11 @@ p {
 .map-amendment-links { padding-left: 18px; }
 .map-amendment-links li { margin: 12px 0; }
 .map-amendment-links small { display: block; color: var(--muted); margin-top: 4px; }
-.municipality-table-title { margin: 24px 0 16px; }
+.bar-list-head a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.bar-list-head a:hover { color: var(--brand); text-decoration-color: currentColor; }
+.completeness-missing { display: block; margin-top: 6px; color: #875b13; font-size: 12px; }
+.results-header h3 { margin: 0; }
+.notice-title { display: block; }
 @media (max-width: 1000px) {
   .municipality-map-layout { grid-template-columns: minmax(0, 1fr); }
   .municipality-map-detail { border-left: 0; border-top: 1px solid var(--border); padding: 20px 0 0; }

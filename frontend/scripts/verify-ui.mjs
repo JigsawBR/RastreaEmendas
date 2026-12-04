@@ -35,7 +35,8 @@ const item = {
   valorEmpenhado: 1000000,
   valorLiquidado: 750000,
   valorPago: 600000,
-  rastreabilidade: { atendidos: 4, total: 5 },
+  rastreabilidade: { atendidos: 4, total: 5, ausentes: ["liquidacao"] },
+  repasseMunicipio: 250000,
 };
 const payments = { valorPagoExercicio: 450000, valorRestoPago: 150000, valorCancelado: 0, valorAPagar: 400000 };
 async function render(module, url, populate) {
@@ -79,9 +80,22 @@ try {
   assert.equal(classLabels([5, 5, 5, 5, 9], [9]).length, 2);
   assert.deepEqual(quantileBreaks([0, 0]), []);
   assert.deepEqual(classLabels([0], []), []);
-  const home = await render("/src/pages/Home.tsx", "/?ano=2024", (c) =>
-    c.setQueryData(["resumo", "federal", 2024], summary),
-  );
+  const home = await render("/src/pages/Home.tsx", "/?ano=2024", (c) => {
+    c.setQueryData(["resumo", "federal", 2024], summary);
+    c.setQueryData(["orgaos", 2024], { ano: 2024, items: [
+      { codigoOrgao: "36000", nomeOrgao: "MINISTERIO DA SAUDE", emendas: 2, documentos: 3, documentosSemValor: 0, valorEmpenhado: 900000 },
+      { codigoOrgao: null, nomeOrgao: "Órgão não identificado", emendas: 1, documentos: 1, documentosSemValor: 0, valorEmpenhado: 1000 },
+    ] });
+    c.setQueryData(["parlamentares", 2024], { ano: 2024, items: [
+      { nomeAutor: "Parlamentar de teste", quantidadeEmendas: 1, valorEmpenhado: 1000000, valorLiquidado: 750000, valorPago: 600000 },
+    ] });
+  });
+  assert.match(home, /Por órgão executor/);
+  assert.ok(home.includes("orgao=MINISTERIO%20DA%20SAUDE"), "o órgão leva à consulta filtrada");
+  assert.ok(!home.includes("orgao=%C3%93rg%C3%A3o"), "órgão não identificado não vira filtro");
+  assert.match(home, /Por parlamentar/);
+  assert.ok(home.includes("parlamentar=Parlamentar%20de%20teste"));
+  assert.match(home, /1 emenda · pago/);
   assert.match(home, /Do compromisso ao pagamento/);
   assert.match(home, /60,0%/, "percentual no formato brasileiro");
   assert.match(home, /Pago até hoje/, "o pago federal inclui restos a pagar");
@@ -135,6 +149,8 @@ try {
   assert.match(list, /Exportar CSV/);
   assert.match(list, /COMPLETUDE/);
   assert.match(list, /4\/5/, "selo do RF-08 na lista");
+  assert.match(list, /Falta: liquidação/, "a lista diz qual critério falta");
+  assert.match(list, /Empenhado para a prefeitura ou fundos do município: R\$\s250\.000,00/);
   assert.match(list, /Ordenar por/);
   assert.ok(list.includes("001 / 2024"));
   const sorted = await render(
@@ -295,6 +311,8 @@ try {
     valoresAusentes: { empenhado: 1, liquidado: 1, pago: 1 },
     totalLinhasExecucao: 1,
     porFuncao: [{ funcao: "Saúde", empenhado: null, pago: null }],
+    porOrgao: [{ orgao: "SECRETARIA DE ESTADO DA SAUDE", codigoOrgao: "250001", empenhado: null, pago: null }],
+    porParlamentar: [{ parlamentar: "Deputada de teste", emendas: 2, empenhado: 500, pago: null }],
     destinos: {
       emendasComMunicipioBeneficiado: 1,
       porDestino: [
@@ -312,6 +330,8 @@ try {
   assert.match(stateHome, /Fonte: CODATA/);
   assert.match(stateHome, /Não informado/);
   assert.match(stateHome, /dados ausentes ou parciais/);
+  assert.ok(stateHome.includes("origem=estadual&amp;ano=2024&amp;orgao=250001"), "órgão estadual filtra pelo código");
+  assert.match(stateHome, /2 emendas · pago não informado/);
   assert.ok(stateHome.includes("origem=estadual"));
   assert.ok(!stateHome.includes("Ver os favorecidos de cada destino"), "detalhe de favorecidos é só federal");
   assert.match(stateHome, /Transferências a municípios/);

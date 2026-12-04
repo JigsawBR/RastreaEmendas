@@ -9,6 +9,7 @@ import {
   destinationKey,
   normalizedAmendmentNumber,
 } from "../domain/state-destination.js";
+import { matchingValues } from "../../../shared/text/search.js";
 export function createPrismaStateAmendmentRepository(
   database: Pick<PrismaClient, "emenda_estadual" | "emenda_estadual_execucao" | "state_expense_document" | "state_expense_import" | "state_amendment_destination">,
 ): StateAmendmentRepository {
@@ -49,18 +50,30 @@ export function createPrismaStateAmendmentRepository(
       .filter((row) => keys.has(destinationKey(row.ano, row.numero_emenda)))
       .map((row) => row.id);
   }
-  function stateExecutionFilter(
+  // Text filters ignore accents: the stored spellings that match the term are
+  // found in memory and then filtered exactly.
+  async function executionValues(field: "funcao" | "nome_orgao", term: string) {
+    const rows = await database.emenda_estadual_execucao.findMany({ distinct: [field], select: { [field]: true } });
+    return matchingValues(rows.map((row) => row[field]), term);
+  }
+  async function listingValues(field: "nome_deputado" | "beneficiario_final", term: string) {
+    const rows = await database.emenda_estadual.findMany({ distinct: [field], select: { [field]: true } });
+    return matchingValues(rows.map((row) => row[field]), term);
+  }
+  async function stateExecutionFilter(
     filters: StateFilters,
-  ): Prisma.emenda_estadual_execucaoWhereInput {
+  ): Promise<Prisma.emenda_estadual_execucaoWhereInput> {
+    const [functions, organs] = await Promise.all([
+      filters.funcao ? executionValues("funcao", filters.funcao) : undefined,
+      filters.orgao ? executionValues("nome_orgao", filters.orgao) : undefined,
+    ]);
     return {
       ...(filters.ano ? { ano: filters.ano } : {}),
-      ...(filters.funcao
-        ? { funcao: { contains: filters.funcao, mode: "insensitive" } }
-        : {}),
-      ...(filters.orgao
+      ...(functions ? { funcao: { in: functions } } : {}),
+      ...(organs
         ? {
             OR: [
-              { nome_orgao: { contains: filters.orgao, mode: "insensitive" } },
+              { nome_orgao: { in: organs } },
               { codigo_orgao: { equals: filters.orgao } },
             ],
           }
@@ -69,30 +82,21 @@ export function createPrismaStateAmendmentRepository(
   }
   async function listingFilter(
     filters: StateFilters,
+    executionWhere: Prisma.emenda_estadual_execucaoWhereInput,
   ): Promise<Prisma.emenda_estadualWhereInput> {
+    const [authors, beneficiaries] = await Promise.all([
+      filters.parlamentar ? listingValues("nome_deputado", filters.parlamentar) : undefined,
+      filters.beneficiario ? listingValues("beneficiario_final", filters.beneficiario) : undefined,
+    ]);
     const where: Prisma.emenda_estadualWhereInput = {
       ...(filters.ano ? { ano: filters.ano } : {}),
-      ...(filters.parlamentar
-        ? {
-            nome_deputado: {
-              contains: filters.parlamentar,
-              mode: "insensitive",
-            },
-          }
-        : {}),
-      ...(filters.beneficiario
-        ? {
-            beneficiario_final: {
-              contains: filters.beneficiario,
-              mode: "insensitive",
-            },
-          }
-        : {}),
+      ...(authors ? { nome_deputado: { in: authors } } : {}),
+      ...(beneficiaries ? { beneficiario_final: { in: beneficiaries } } : {}),
     };
     const conditions: Prisma.emenda_estadualWhereInput[] = [];
     if (filters.funcao || filters.orgao) {
       const identities = await database.emenda_estadual_execucao.findMany({
-        where: stateExecutionFilter(filters),
+        where: executionWhere,
         distinct: ["ano", "numero_emenda"],
         select: { ano: true, numero_emenda: true },
       });
@@ -110,7 +114,8 @@ export function createPrismaStateAmendmentRepository(
     filters: StateFilters,
     pagination?: { limit: number; offset: number },
   ) {
-    const where = await listingFilter(filters);
+    const executionWhere = await stateExecutionFilter(filters);
+    const where = await listingFilter(filters, executionWhere);
     const [total, listings] = await Promise.all([
       database.emenda_estadual.count({ where }),
       database.emenda_estadual.findMany({
@@ -125,7 +130,7 @@ export function createPrismaStateAmendmentRepository(
       ? await database.emenda_estadual_execucao.findMany({
           where: {
             AND: [
-              stateExecutionFilter(filters),
+              executionWhere,
               {
                 OR: listings.map((row) => ({
                   ano: row.ano,

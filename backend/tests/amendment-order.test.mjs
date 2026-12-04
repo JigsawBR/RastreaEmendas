@@ -46,7 +46,7 @@ test("lista federal traz RF-08 por emenda e ordena antes de paginar", async () =
   try {
     const recent = await get("/emendas?limit=1");
     assert.equal(findArgs.take, 1, "ordem padrão continua paginando no banco");
-    assert.deepEqual(recent.items[0].rastreabilidade, { atendidos: 5, total: 5 });
+    assert.deepEqual(recent.items[0].rastreabilidade, { atendidos: 5, total: 5, ausentes: [] });
     const paid = await get("/emendas?limit=1&ordem=pago");
     assert.equal(findArgs.take, undefined, "ordenação por valor busca todas antes de paginar");
     assert.equal(paid.total, 2);

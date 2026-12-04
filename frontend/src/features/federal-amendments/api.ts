@@ -120,6 +120,9 @@ export type MunicipiosResponse = {
     valorEmpenhado: number;
     valorLiquidado: number;
     valorPago: number;
+    /** Amendments with commitments to the city hall or municipal funds, and their value. */
+    emendasRepasse: number;
+    repasseEmpenhado: number;
     autoresDespesa: number;
     despesaEmpenhado: number;
     despesaLiquidado: number;
@@ -128,6 +131,17 @@ export type MunicipiosResponse = {
     parlamentaresTransferegov: number;
     transferegovValor: number;
   }[];
+};
+
+/** Commitments of the year's amendments grouped by the agency of the issuing UG. */
+export type OrgaosResponse = {
+  ano: number | null;
+  items: { codigoOrgao: string | null; nomeOrgao: string; emendas: number; documentos: number; documentosSemValor: number; valorEmpenhado: number }[];
+};
+
+export type ParlamentaresResponse = {
+  ano: number | null;
+  items: { nomeAutor: string; quantidadeEmendas: number; valorEmpenhado: number; valorLiquidado: number; valorPago: number }[];
 };
 
 export type DestinoResponse = {
@@ -202,6 +216,14 @@ export const api = {
   distribuicao: (codigo: string) => get<DistribuicaoResponse>(`/emendas/${codigo}/distribuicao`),
   rastreabilidade: (codigo: string) => get<RastreabilidadeResponse>(`/emendas/${codigo}/rastreabilidade`),
   municipios: (ano?: number) => get<MunicipiosResponse>(`/municipios${ano ? `?ano=${ano}` : ""}`),
+  orgaos: (ano?: number) => get<OrgaosResponse>(`/orgaos${ano ? `?ano=${ano}` : ""}`),
+  parlamentares: (ano?: number) => get<ParlamentaresResponse>(`/parlamentares${ano ? `?ano=${ano}` : ""}`),
+  // RF-07: the records behind each view, as CSV.
+  exportDocumentosUrl: (codigo: string) => `${API_BASE_URL}/export/emendas/${encodeURIComponent(codigo)}/documentos`,
+  exportDestinosUrl: (scope: { ano: number } | { codigo: string }) =>
+    `${API_BASE_URL}/export/destinos?${"codigo" in scope ? "codigo=" + encodeURIComponent(scope.codigo) : "ano=" + scope.ano}`,
+  exportMunicipiosUrl: (ano: number) => `${API_BASE_URL}/export/municipios?ano=${ano}`,
+  exportNacionaisUrl: (ano: number) => `${API_BASE_URL}/export/emendas-nacionais?ano=${ano}`,
   exportEmendasUrl: (params: { ano?: number; parlamentar?: string; municipio?: string; funcao?: string; orgao?: string }) => {
     const qs = new URLSearchParams();
     if (params.ano) qs.set("ano", String(params.ano));

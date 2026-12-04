@@ -11,11 +11,12 @@ type Plan = { nome_beneficiario: string | null; valor_custeio: unknown; valor_in
 type Expense = { municipio: string | null; valor_empenhado: unknown; valor_pago: unknown };
 type StateListing = { ano: number; numero_emenda: string };
 type StateRecord = { year: number; amendment_number: string; payload: unknown };
+type Transfer = { municipio_favorecido: string | null; codigo_emenda: string; valor_documento: unknown };
 type StateDestination = { year: number; amendment_number: string; destination: string; creditor_municipality_ibge: string | null; committed_value?: unknown };
 
-export function buildMunicipalityMap(allocations: Allocation[], plans: Plan[], expenses: Expense[], listings: StateListing[], destinations: StateDestination[], agreements: StateRecord[]) {
+export function buildMunicipalityMap(allocations: Allocation[], plans: Plan[], expenses: Expense[], listings: StateListing[], destinations: StateDestination[], agreements: StateRecord[], transfers: Transfer[] = []) {
   const rows = new Map(pbMunicipalities.map(([code, name]) => [code, { codigoIbge: code, municipio: name,
-    federal: { comRecursos: false, emendas: new Set<string>(), empenhado: 0, pago: 0, planos: 0, valorPlanos: 0, despesaEmpenhado: 0, despesaPago: 0 },
+    federal: { comRecursos: false, emendas: new Set<string>(), empenhado: 0, pago: 0, planos: 0, valorPlanos: 0, despesaEmpenhado: 0, despesaPago: 0, emendasRepasse: new Set<string>(), repasseEmpenhado: 0 },
     estadual: new Map<string, { ano: number; numero: string; fontes: Set<string> }>(),
     valorTransferido: 0,
   }]));
@@ -42,6 +43,14 @@ export function buildMunicipalityMap(allocations: Allocation[], plans: Plan[], e
     if (!row) continue;
     row.federal.despesaEmpenhado += Number(expense.valor_empenhado ?? 0);
     row.federal.despesaPago += Number(expense.valor_pago ?? 0);
+  }
+  // Commitments to the city hall or a municipal fund: the recipient is the city.
+  for (const transfer of transfers) {
+    const code = names.get(municipalityKey(transfer.municipio_favorecido ?? ""));
+    const row = code ? rows.get(code) : undefined;
+    if (!row) continue;
+    row.federal.emendasRepasse.add(transfer.codigo_emenda);
+    row.federal.repasseEmpenhado += Number(transfer.valor_documento ?? 0);
   }
   const normalized = (number: string) => String(Number(number.split("/")[0]));
   const known = new Map(listings.map(listing => [`${listing.ano}:${normalized(listing.numero_emenda)}`, listing]));
@@ -75,7 +84,7 @@ export function buildMunicipalityMap(allocations: Allocation[], plans: Plan[], e
   for (const listing of listings) if (!linkedState.has(`${listing.ano}:${listing.numero_emenda}`)) nonMunicipalState++;
   return {
     items: [...rows.values()].map(row => ({ codigoIbge: row.codigoIbge, municipio: officialNames.get(row.codigoIbge)!,
-      federal: { ...row.federal, comRecursos: [row.federal.empenhado, row.federal.pago, row.federal.valorPlanos, row.federal.despesaEmpenhado, row.federal.despesaPago].some(positive), emendas: row.federal.emendas.size },
+      federal: { ...row.federal, comRecursos: [row.federal.empenhado, row.federal.pago, row.federal.valorPlanos, row.federal.despesaEmpenhado, row.federal.despesaPago, row.federal.repasseEmpenhado].some(positive), emendas: row.federal.emendas.size, emendasRepasse: row.federal.emendasRepasse.size },
       estadual: { emendas: [...row.estadual.values()].map(item => ({ ...item, fontes: [...item.fontes] })), quantidade: row.estadual.size, valorTransferido: row.valorTransferido },
     })),
     semMunicipio: { alocacoesFederais: nonMunicipalAllocations, emendasEstaduais: nonMunicipalState },

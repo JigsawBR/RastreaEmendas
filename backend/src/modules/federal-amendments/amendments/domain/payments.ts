@@ -3,9 +3,11 @@
 // pagos". Paid to date is the sum of both, so an amendment of 2023 shows what
 // reached its recipients up to now, not just in 2023.
 //
-// The balance still to pay is derived, not read: "restos inscritos" is not a
-// balance, because the CGU adds each yearly re-inscription to it (an unpaid
-// R$ 2,5 mi allocation shows R$ 5,0 mi inscribed after two years).
+// The balance still to pay is derived, not read: "restos inscritos" means
+// different things by year. For 2023 and 2025 amendments it equals the
+// current balance; for 2024 ones it adds the balance left at the end of 2024
+// to the current one, counting it twice (an unpaid R$ 2,5 mi allocation shows
+// R$ 5,0 mi inscribed).
 
 export type PaymentAllocation = {
   valor_empenhado: unknown;

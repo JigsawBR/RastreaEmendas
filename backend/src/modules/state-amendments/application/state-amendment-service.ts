@@ -92,6 +92,15 @@ export function createStateAmendmentService(
       const listed = new Set(listings.map((row) => destinationKey(row.ano, row.numero_emenda)));
       const executedIdentities = new Set(executions.map(stateIdentity));
       const totals = sumStateValues(executions);
+      const authors = new Map(listings.map((row) => [stateIdentity(row), row.nome_deputado ?? "Não informado"]));
+      const byAuthor = new Map<string, { emendas: number; rows: StateExecution[] }>();
+      for (const name of authors.values()) {
+        const group = byAuthor.get(name) ?? { emendas: 0, rows: [] };
+        group.emendas += 1;
+        byAuthor.set(name, group);
+      }
+      for (const row of executions) byAuthor.get(authors.get(stateIdentity(row))!)!.rows.push(row);
+      const largestFirst = <T extends { empenhado: number | null }>(a: T, b: T) => (b.empenhado ?? -1) - (a.empenhado ?? -1);
       return {
         ano: ano ?? null,
         totalEmendas: listings.length,
@@ -114,7 +123,16 @@ export function createStateAmendmentService(
         // Same shape as the federal summary; missing values stay null.
         porFuncao: groupStateValues(executions, "function")
           .map((group) => ({ funcao: group.rotulo, empenhado: group.valorEmpenhado, pago: group.valorPago }))
-          .sort((a, b) => (b.empenhado ?? -1) - (a.empenhado ?? -1)),
+          .sort(largestFirst),
+        porOrgao: groupStateValues(executions, "organization")
+          .map((group) => ({ orgao: group.rotulo, codigoOrgao: group.codigoOrgao, empenhado: group.valorEmpenhado, pago: group.valorPago }))
+          .sort(largestFirst),
+        porParlamentar: [...byAuthor]
+          .map(([parlamentar, group]) => {
+            const values = sumStateValues(group.rows);
+            return { parlamentar, emendas: group.emendas, empenhado: values.valorEmpenhado, pago: values.valorPago };
+          })
+          .sort(largestFirst),
         destinos: summarizeDestinations(
           destinations.filter((row) => listed.has(`${row.year}:${row.amendment_number}`)),
         ),

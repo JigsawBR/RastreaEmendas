@@ -57,6 +57,10 @@ test("valores estaduais preservam zero, ausência e somas parciais", () => {
     "nomes iguais com códigos distintos não podem ser fundidos",
   );
 });
+const summary2024ByOrgan = (summary) => {
+  assert.deepEqual(summary.porParlamentar, [{ parlamentar: "Ana", emendas: 2, empenhado: 150, pago: 50 }]);
+  return summary.porOrgao.map((group) => [group.orgao, group.empenhado]);
+};
 function matches(row, where = {}) {
   return Object.entries(where).every(([key, value]) => {
     if (key === "OR") return value.some((condition) => matches(row, condition));
@@ -216,7 +220,7 @@ test("API estadual filtra, pagina, exporta e distingue a identidade por exercíc
     );
     assert.deepEqual(
       combined.items[0].rastreabilidade,
-      { atendidos: null, total: 5 },
+      { atendidos: null, total: 5, ausentes: [] },
       "sem documentos importados o RF-08 não é avaliável",
     );
     const byCommitment = await json("/estaduais/emendas?ano=2024&ordem=empenhado&limit=1");
@@ -225,6 +229,12 @@ test("API estadual filtra, pagina, exporta e distingue a identidade por exercíc
     assert.equal(byCommitment.items[0].numeroEmenda, "002", "ordena antes de paginar");
     const second = await json("/estaduais/emendas?ano=2024&ordem=empenhado&limit=1&offset=1");
     assert.equal(second.items[0].numeroEmenda, "001", "sem execução vai para o fim");
+    assert.equal(
+      (await json("/estaduais/emendas?ano=2024&funcao=saude&parlamentar=ANA&beneficiario=hospital")).total,
+      1,
+      "filtros de texto ignoram acentos e caixa",
+    );
+    assert.deepEqual(summary2024ByOrgan(await json("/estaduais/resumo?ano=2024")), [["Saúde", 100], ["Educação", 50]]);
     const noMatch = await json("/estaduais/emendas?funcao=Inexistente");
     assert.equal(noMatch.total, 0);
     const sameRow = await json(

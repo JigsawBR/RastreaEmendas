@@ -86,6 +86,10 @@ export default function NationalAmendments() {
             <Metric icon="info" label="Recebido por privados" value={formatBRLCompact(data.recebidoPrivados)} context="Com sede na PB · fora do total" />
           </div>
           <section className="panel" aria-label="Emendas nacionais">
+            <div className="results-header">
+              <p className="muted small">Uma linha por emenda; o CSV traz cada favorecido da Paraíba.</p>
+              <a className="button secondary" href={api.exportNacionaisUrl(ano)}>Exportar CSV</a>
+            </div>
             <div className="table-scroll">
               <table className="data-table">
                 <thead>

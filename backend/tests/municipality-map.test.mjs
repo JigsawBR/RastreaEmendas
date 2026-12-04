@@ -49,6 +49,7 @@ test("API do mapa exclui candidatos/contratos e filtra o exercício em cada font
   stub(prisma.state_amendment_destination, async ({ where }) => { assert.deepEqual(where, { year: 2024, destination: "municipal_transfer" }); return []; });
   stub(prisma.amendment_evidence, async ({ where }) => { assert.deepEqual(where, { origin: "state", year: 2024, source: "pb_agreements", kind: "agreement", status: "confirmed" }); return []; });
   stub(prisma.evidence_import, async () => []);
+  stub(prisma.documento_despesa, async ({ where }) => { assert.deepEqual(where, { estagio: "Empenho", destino_recurso: "municipio", uf_favorecido: "PB", emenda: { ano: 2024 } }); return []; });
   const server = buildApp().listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
   try {

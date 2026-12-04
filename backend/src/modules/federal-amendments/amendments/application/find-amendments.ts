@@ -5,7 +5,7 @@ export async function findAmendments(
   filters: AmendmentFilters,
   pagination?: { limit: number; offset: number },
 ) {
-  const { amendment: where, allocation } = await buildAmendmentQuery(filters);
+  const { amendment: where, allocation, transfers } = await buildAmendmentQuery(filters);
   const [total, rows] = await Promise.all([
     prisma.emenda.count({ where }),
     prisma.emenda.findMany({
@@ -17,5 +17,5 @@ export async function findAmendments(
         : {}),
     }),
   ]);
-  return { total, rows };
+  return { total, rows, transfers };
 }
