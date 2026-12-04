@@ -1,14 +1,17 @@
 import { Router } from "express";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
+import { paginate, parseListPagination } from "../../../../shared/http/pagination.js";
 
 export const organizationsRouter = Router();
 
-// GET /orgaos?ano=
+// GET /orgaos?ano=&limit=&offset=
 // Empenhos das emendas do exercicio agrupados pelo orgao da unidade gestora
 // que os emitiu (os 6 primeiros digitos do documento). Mesma base de "para onde
 // foi o dinheiro" e do filtro por orgao da consulta, entao os numeros conversam.
+// Os itens são paginados com teto de 500; os valores agregados não mudam.
 organizationsRouter.get("/", async (req, res) => {
   const ano = req.query.ano ? Number(req.query.ano) : undefined;
+  const { limit, offset } = parseListPagination(req.query);
 
   const documentos = await prisma.documento_despesa.findMany({
     where: { estagio: "Empenho", ...(ano ? { emenda: { ano } } : {}) },
@@ -55,10 +58,17 @@ organizationsRouter.get("/", async (req, res) => {
     orgaos.set(key, acc);
   }
 
-  res.json({
-    ano: ano ?? null,
-    items: Array.from(orgaos.values())
+  const page = paginate(
+    Array.from(orgaos.values())
       .map((o) => ({ ...o, emendas: o.emendas.size }))
       .sort((a, b) => b.valorEmpenhado - a.valorEmpenhado),
+    { limit, offset },
+  );
+  res.json({
+    ano: ano ?? null,
+    total: page.total,
+    limit: page.limit,
+    offset: page.offset,
+    items: page.items,
   });
 });

@@ -8,7 +8,12 @@ import { listNationalAmendments } from "../../national/application/list-national
 import { isPublicRecipient } from "../../national/domain/national-amendment.js";
 import { getManagingUnitNames } from "../../organizations/application/get-managing-unit-names.js";
 import { prisma } from "../../../../shared/infrastructure/database/prisma.js";
-import { serializeCsv } from "../../../../shared/serialization/csv.js";
+import { csvHeader, csvRow, serializeCsv } from "../../../../shared/serialization/csv.js";
+import {
+  EXPORT_MAX_AMENDMENTS,
+  EXPORT_MAX_RECIPIENTS_PER_GROUP,
+  EXPORT_PAGE_SIZE,
+} from "../../../../shared/http/pagination.js";
 
 export const exportRouter = Router();
 
@@ -19,61 +24,90 @@ function sendCsv(res: Response, filename: string, headers: string[], rows: Recor
   res.send(serializeCsv(headers, rows.map((row) => headers.map((header) => row[header]))));
 }
 
+// Exportações grandes escrevem linha a linha, em vez de montar o CSV inteiro
+// em memória, e informam quando o teto de linhas foi atingido.
+function startCsvStream(res: Response, filename: string, headers: string[], truncated: boolean) {
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  if (truncated) res.setHeader("X-Export-Truncated", "1");
+  res.write(csvHeader(headers));
+}
+
 const yearOf = (value: unknown) => (value ? Number(value) : undefined);
 const amount = (value: unknown) => (value == null ? null : Number(value));
 
+const EMENDAS_HEADERS = [
+  "codigo_emenda",
+  "ano",
+  "tipo_emenda",
+  "nome_autor",
+  "localidade_gasto",
+  "funcao",
+  "subfuncao",
+  "valor_empenhado",
+  "valor_liquidado",
+  "valor_pago",
+  "valor_pago_no_exercicio",
+  "valor_restos_pagos",
+  "valor_restos_cancelados",
+] as const;
+
 // GET /export/emendas?ano=&parlamentar=&municipio=&funcao=
 // RF-07: exporta a lista filtrada em CSV.
+// As emendas são buscadas em páginas e escritas à medida que chegam, com teto
+// de EXPORT_MAX_AMENDMENTS; sem isso a exportação carregava a tabela inteira
+// em memória. O total filtrado vem do `total` da primeira página.
 exportRouter.get("/emendas", async (req, res) => {
   const ano = req.query.ano ? Number(req.query.ano) : undefined;
   const parlamentar = req.query.parlamentar as string | undefined;
   const municipio = req.query.municipio as string | undefined;
   const funcao = req.query.funcao as string | undefined;
-
-  const { rows: emendas } = await findAmendments({
+  const filters = {
     ano,
     parlamentar,
     municipio,
     funcao,
     orgao: req.query.orgao as string | undefined,
-  });
+  };
 
-  const rows: Record<string, unknown>[] = [];
-  for (const e of emendas) {
-    for (const a of e.emenda_alocacao) {
-      rows.push({
-        codigo_emenda: e.codigo_emenda,
-        ano: e.ano,
-        tipo_emenda: e.tipo_emenda,
-        nome_autor: e.nome_autor,
-        localidade_gasto: a.localidade_gasto,
-        funcao: a.funcao,
-        subfuncao: a.subfuncao,
-        valor_empenhado: a.valor_empenhado ? Number(a.valor_empenhado) : 0,
-        valor_liquidado: a.valor_liquidado ? Number(a.valor_liquidado) : 0,
-        valor_pago: paidToDate(a),
-        valor_pago_no_exercicio: a.valor_pago ? Number(a.valor_pago) : 0,
-        valor_restos_pagos: a.valor_resto_pago ? Number(a.valor_resto_pago) : 0,
-        valor_restos_cancelados: a.valor_resto_cancelado ? Number(a.valor_resto_cancelado) : 0,
-      });
+  const first = await findAmendments(filters, { limit: EXPORT_PAGE_SIZE, offset: 0 });
+  const truncated = first.total > EXPORT_MAX_AMENDMENTS;
+  startCsvStream(res, "emendas.csv", [...EMENDAS_HEADERS], truncated);
+
+  const writePage = (emendas: typeof first.rows) => {
+    for (const e of emendas) {
+      for (const a of e.emenda_alocacao) {
+        res.write(csvRow([
+          e.codigo_emenda,
+          e.ano,
+          e.tipo_emenda,
+          e.nome_autor,
+          a.localidade_gasto,
+          a.funcao,
+          a.subfuncao,
+          a.valor_empenhado ? Number(a.valor_empenhado) : 0,
+          a.valor_liquidado ? Number(a.valor_liquidado) : 0,
+          paidToDate(a),
+          a.valor_pago ? Number(a.valor_pago) : 0,
+          a.valor_resto_pago ? Number(a.valor_resto_pago) : 0,
+          a.valor_resto_cancelado ? Number(a.valor_resto_cancelado) : 0,
+        ]));
+      }
     }
-  }
+  };
 
-  sendCsv(res, "emendas.csv", [
-    "codigo_emenda",
-    "ano",
-    "tipo_emenda",
-    "nome_autor",
-    "localidade_gasto",
-    "funcao",
-    "subfuncao",
-    "valor_empenhado",
-    "valor_liquidado",
-    "valor_pago",
-    "valor_pago_no_exercicio",
-    "valor_restos_pagos",
-    "valor_restos_cancelados",
-  ], rows);
+  writePage(first.rows);
+  let offset = first.rows.length;
+  while (offset < Math.min(first.total, EXPORT_MAX_AMENDMENTS)) {
+    const page = await findAmendments(filters, {
+      limit: Math.min(EXPORT_PAGE_SIZE, EXPORT_MAX_AMENDMENTS - offset),
+      offset,
+    });
+    if (page.rows.length === 0) break;
+    writePage(page.rows);
+    offset += page.rows.length;
+  }
+  res.end();
 });
 
 // GET /export/emendas/:codigo/documentos
@@ -110,20 +144,21 @@ exportRouter.get("/emendas/:codigo/documentos", async (req, res) => {
 
 // GET /export/destinos?ano=  |  /export/destinos?codigo=
 // Every recipient behind "para onde foi o dinheiro", not only the ten largest.
+// Os favorecidos por grupo têm teto de EXPORT_MAX_RECIPIENTS_PER_GROUP (antes
+// era Infinity) e as linhas são escritas em streaming, grupo a grupo.
 exportRouter.get("/destinos", async (req, res) => {
   const codigo = typeof req.query.codigo === "string" && req.query.codigo ? req.query.codigo : undefined;
   const grupos = await listFundingDestinations(
     codigo ? { codigo_emenda: codigo } : { ano: yearOf(req.query.ano) },
-    Infinity,
+    EXPORT_MAX_RECIPIENTS_PER_GROUP,
   );
-  sendCsv(res, "destinos.csv", ["destino", "favorecido", "municipio_favorecido", "uf_favorecido", "valor_empenhado"],
-    grupos.flatMap((grupo) => grupo.favorecidos.map((f) => ({
-      destino: grupo.rotulo,
-      favorecido: f.nome,
-      municipio_favorecido: f.municipio,
-      uf_favorecido: f.uf,
-      valor_empenhado: f.valor,
-    }))));
+  startCsvStream(res, "destinos.csv", ["destino", "favorecido", "municipio_favorecido", "uf_favorecido", "valor_empenhado"], false);
+  for (const grupo of grupos) {
+    for (const f of grupo.favorecidos) {
+      res.write(csvRow([grupo.rotulo, f.nome, f.municipio, f.uf, f.valor]));
+    }
+  }
+  res.end();
 });
 
 // GET /export/municipios?ano=
