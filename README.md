@@ -8,7 +8,7 @@ destinadas ao estado da Paraíba.
 - `frontend`: interface React.
 - `backend`: API REST Node.js organizada como monolito modular.
 - `etl`: pipeline Python de extração, transformação e carga.
-- `backend/prisma`: contrato do banco PostgreSQL usado pela API.
+- `backend/prisma`: contrato do banco PostgreSQL usado pela API, com o histórico de migrations.
 
 A API e o ETL são executáveis independentes. Eles se integram pelo PostgreSQL,
 sem compartilhar código de execução. As decisões e regras de dependência estão
@@ -39,6 +39,10 @@ backend/src/
 Na pasta `backend`, use `npm run dev` para desenvolvimento, `npm run build`
 para compilar e `npm test` para executar a verificação automatizada.
 
+Erros internos devolvem uma mensagem genérica, sem detalhe do banco ou do
+Prisma; rotas desconhecidas devolvem 404 em JSON; e as listagens aceitam
+`limit`/`offset`, com no máximo 500 itens por página.
+
 ## Executar localmente
 
 Com PostgreSQL e as dependências instaladas, configure `DATABASE_URL` no
@@ -47,6 +51,36 @@ Com PostgreSQL e as dependências instaladas, configure `DATABASE_URL` no
 Em dois terminais, execute `npm run dev` em `backend` e em `frontend`.
 A interface abre em http://localhost:5173 e a API em http://localhost:4000.
 `GET /health` verifica a conexão com o banco.
+
+Instale as dependências em cada componente: `npm install` em `backend` e em
+`frontend`, e `pip install -r etl/requirements.txt` na raiz. As versões do
+ETL estão fixadas em `etl/requirements.txt` (compatíveis com Python 3.10).
+No `backend`, gere o cliente do Prisma com `npm run prisma:generate`.
+
+## Banco de dados (Prisma)
+
+O esquema está em `backend/prisma/schema.prisma` e o histórico de migrations
+em `backend/prisma/migrations/` (PostgreSQL, ver `migration_lock.toml`).
+A migration inicial é `20261204230500_init`. Confira o estado do banco com
+`npx prisma migrate status` na pasta `backend`.
+
+Para criar uma nova migration em um banco de desenvolvimento:
+
+```text
+npx prisma migrate dev --name <nome>
+```
+
+Se o banco já tem as tabelas criadas fora das migrations, não use
+`migrate reset`: ele apaga os dados. Gere a migration sem tocar no banco
+e marque-a como aplicada:
+
+```text
+npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script | Out-File -Encoding utf8 prisma/migrations/<timestamp>_init/migration.sql
+npx prisma migrate resolve --applied <timestamp>_init
+```
+
+No PowerShell do Windows, o redirecionamento `>` grava em UTF-16LE; use
+`Out-File -Encoding utf8`, como acima, para gerar o `migration.sql` em UTF-8.
 
 ## RF-01: coleta e atualização
 
@@ -75,8 +109,12 @@ emendas aplicadas em vários estados, com o que entes da Paraíba receberam
 
 A primeira execução federal reutiliza o cache disponível. `--refresh` consulta
 novamente listagens, detalhes de emendas e documentos; só substitui cada arquivo
-de cache depois da respectiva consulta completa. A carga atualiza e insere
-registros, mas não remove registros que desapareceram da fonte.
+de cache depois da respectiva consulta completa. A carga federal principal
+atualiza e insere registros e remove os registros obsoletos do ano carregado,
+isto é, os que desapareceram da fonte. Uma carga nova vazia não limpa nada,
+e os dados estaduais não são tocados. Os demais carregadores federais
+continuam só inserindo e atualizando (`load_nacionais` já substitui o ano).
+Uma linha malformada é registrada e ignorada, sem derrubar a carga do ano.
 Os valores e favorecidos dos documentos exigem o enriquecimento separado:
 `python -m etl.federal.enrich_documentos` (pendentes) ou
 `python -m etl.federal.enrich_documentos --retry-all` (também os já enriquecidos).
@@ -113,7 +151,7 @@ Não existe agendamento automático dessas rotinas.
   calculada.
 - Nas emendas federais, o pago é o **pago até hoje**: o que a CGU registra no
   ano da emenda mais os restos a pagar quitados nos anos seguintes. O saldo
-  "ainda a pagar" é empenhado menos pago e restos cancelados; o campo de restos
+  \"ainda a pagar\" é empenhado menos pago e restos cancelados; o campo de restos
   inscritos da CGU não é usado, porque nas emendas de 2024 ele conta o saldo duas
   vezes. O
   liquidado continua sendo só o do ano da emenda.
@@ -130,8 +168,16 @@ por municípios permanece nas fontes federais.
 Contratos, limites e verificações da consulta estadual estão em
 [docs/consulta-estadual.md](docs/consulta-estadual.md).
 
-Verificações: `npm test` em `backend`, `npm run build` em `frontend` e
-`python -m unittest discover -s etl/tests -v` na raiz.
+Verificações: `npm test` em `backend` (34 testes), `npm run build` e
+`npm run test:ui` em `frontend`, e
+`python -m unittest discover -s etl/tests -v` na raiz (46 testes).
+
+Pessoas físicas não são identificadas: a interface mostra só a contagem e o
+valor do grupo, e o CSV de `/export/destinos` agrega o grupo sem nomes.
+Links de fonte e de documento só são ativados quando são HTTP(S) sem
+credenciais; um valor como `javascript:` não vira link. As exportações de
+documentos por emenda e de emendas nacionais ainda expõem o nome do
+favorecido; a máscara nelas é um passo pendente.
 
 ## Evidências complementares
 
